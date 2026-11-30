@@ -501,6 +501,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const [archiveManageBusy, setArchiveManageBusy] = React.useState(false)
   const [gilPath, setGilPath] = React.useState('')
   const [gilBusy, setGilBusy] = React.useState(false)
+  const [gilExportBusy, setGilExportBusy] = React.useState(false)
     const [draft, setDraft] = React.useState(null)
     const [showWorkspace, setShowWorkspace] = React.useState(false)
     const [renderSettings, setRenderSettings] = React.useState({ maskContour: 'geometry' })
@@ -1349,6 +1350,24 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       } catch (reason) {
         setError(String(reason?.message || reason))
       } finally { setGilBusy(false) }
+    }
+    // 把编辑器里的改动写回源 .gil：服务端只认名字/文案/字号/尺寸，另存到「导出/」下，不覆盖原档。
+    async function exportGil() {
+      if (gilExportBusy) return
+      if (stopIfLocked()) return
+      setGilExportBusy(true)
+      try {
+        const result = await run(() => api(sessionId, 'gil-export'), '写回 .gil')
+        if (result.blocked) {
+          setError(`写回被拒绝：${(result.reason || []).join('；')}。先把这些改动撤销，或到千星编辑器里直接改。`)
+          return
+        }
+        if (!result.changed) { setMessage('没有需要写回的改动'); return }
+        setMessage(`已写出 ${result.path}（改动 ${result.changed} 个控件）`)
+        refreshArchives()
+      } catch (reason) {
+        setError(String(reason?.message || reason))
+      } finally { setGilExportBusy(false) }
     }
     async function revealArchive(path) {
       if (!path) return
@@ -3138,7 +3157,12 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         h('button', { disabled: !workspacePath, onClick: () => openArchiveManage('rename-workspace') }, '工作区改名'),
         h('span', { style: { opacity: .72 } }, '.gil 只读预览'),
         h('input', { className: 'file-name', type: 'text', 'aria-label': '.gil 存档路径', placeholder: '工作区内相对路径，例如 存档解析/控件对照/1.gil', value: gilPath, onChange: event => setGilPath(event.target.value), style: { minWidth: 240 } }),
-        h('button', { disabled: gilBusy || !gilPath.trim(), title: '把 .gil 的界面控件组翻成只读存档打开，不写回原文件', onClick: () => void previewGil() }, gilBusy ? '转换中…' : '打开 .gil 预览')),
+        h('button', { disabled: gilBusy || !gilPath.trim(), title: '把 .gil 的界面控件组翻成只读存档打开，不写回原文件', onClick: () => void previewGil() }, gilBusy ? '转换中…' : '打开 .gil 预览'),
+        h('button', {
+          disabled: gilBusy || gilExportBusy || !/\.gil$/i.test(String(snap.meta?.sourceFile || '')),
+          title: snap.meta?.sourceFile ? `把改名/文案/字号/尺寸写回 ${snap.meta.sourceFile}（另存到「导出/」，不覆盖原档）` : '当前工程不是从 .gil 预览打开的',
+          onClick: () => void exportGil(),
+        }, gilExportBusy ? '写回中…' : '导出 .gil')),
       h('div', { className: 'look2-workspace-row look2-archive-row' },
         h('span', null, '存档'),
         h('select', { className: 'look2-archive-select', 'aria-label': '工作区存档列表', value: selectedArchive, onChange: event => setSelectedArchive(event.target.value) },

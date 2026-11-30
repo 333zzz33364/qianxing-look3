@@ -1,4 +1,4 @@
-﻿// 浏览器侧确认：「.gil 只读预览」入口真的在 Look2 工作区行里，点一下能把控件树打开。
+// 浏览器侧确认：「.gil 只读预览」入口真的在 Look2 工作区行里，点一下能把控件树打开。
 // 需要 QXQY_BROWSER 指向 Chrome/Edge；没有就按环境门控跳过。
 
 import test from 'node:test'
@@ -47,4 +47,11 @@ test('the .gil read-only preview entry converts and opens the archive from the e
   const tree = await browser.evaluate(`document.querySelector('.look2-tree-list').textContent`)
   assert.match(tree, /图标/)
   assert.match(tree, /说明/)
+
+  // 预览打开后「导出 .gil」才可用：它写回的是当前工程的源文件，普通存档不该有入口。
+  // load 会收起工作区面板，所以先重新打开一次。
+  await browser.evaluate(`document.querySelector('button[title="工作区存档"]').click()`)
+  const exportButton = `document.querySelector('button[title*="写回"]')`
+  await browser.wait(`!!${exportButton}`)
+  assert.equal(await browser.evaluate(`${exportButton}.disabled`), false, '从 .gil 预览打开时按钮应可用')
 })

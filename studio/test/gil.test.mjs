@@ -12,8 +12,10 @@ import { gilToSeed } from '../gil/authoring.js'
 import { gilToArchive } from '../gil/archive.js'
 import { encodeContainer, replaceSection, rewriteIdentity, sectionDigests } from '../gil/write.js'
 import { patchControls, wrapperBytesByGuid } from '../gil/rewrite.js'
+import { buildGilExport } from '../gil/export.js'
 import { layoutTree } from '../ui/inspector.js'
 import { createDefaultProject } from '../ui/authoring.js'
+import { createStudio } from '../index.js'
 
 test('container: header, trailer and kind are validated before anything is decoded', () => {
   const bytes = buildGil()
@@ -307,4 +309,61 @@ test('rewrite: text, font size and platform size are edited in place', () => {
 test('rewrite: an unknown guid is rejected instead of silently doing nothing', () => {
   const gil = parseGil(buildFullGil())
   assert.throws(() => patchControls(gil, { 999: { name: 'x' } }), /找不到这些控件的 guid：999/)
+})
+
+// 测试辅助：按 guid 在工程快照里找节点。
+function nodeByGuid(root, guid) {
+  if (String(root?.guid) === String(guid)) return root
+  for (const child of root?.children ?? []) {
+    const found = nodeByGuid(child, guid)
+    if (found) return found
+  }
+  return null
+}
+
+function previewStudio() {
+  const gil = parseGil(buildFullGil())
+  return { gil, studio: createStudio(gilToSeed(describeGil(gil), { name: '只读预览' })) }
+}
+
+test('export: an untouched preview writes nothing back', () => {
+  const { gil, studio } = previewStudio()
+  const result = buildGilExport(gil, studio.get().root)
+  assert.equal(result.changed, 0)
+  assert.equal(result.buffer, null)
+  assert.equal(result.blocked, false)
+})
+
+test('export: a renamed control is written back and nothing else changes', () => {
+  const { gil, studio } = previewStudio()
+  const node = nodeByGuid(studio.get().root, 104)
+  studio.patch({ op: 'set', id: node.id, key: 'name', value: '编辑器里改的名字', expectedRevision: studio.get().version })
+  const result = buildGilExport(gil, studio.get().root)
+  assert.equal(result.blocked, false)
+  assert.deepEqual(result.edits, { 104: { name: '编辑器里改的名字' } })
+  const next = parseGil(result.buffer)
+  const entries = parseControlGroups(next).entries
+  assert.equal(entries.find((entry) => entry.guid === 104).name, '编辑器里改的名字')
+  assert.deepEqual([...sectionDigests(next, { skipTags: [9] })], [...sectionDigests(gil, { skipTags: [9] })])
+})
+
+test('export: geometry edits and control count changes are refused, not silently dropped', () => {
+  const { gil, studio } = previewStudio()
+  // 直接改快照里的平台偏移：这正是「拖了一下控件」在存档里的样子。
+  const root = studio.get().root
+  const moved = nodeByGuid(root, 101)
+  moved.transformByPlatform.KEYBOARD.offset.x += 40
+  const blocked = buildGilExport(gil, root)
+  assert.equal(blocked.blocked, true)
+  assert.equal(blocked.buffer, null)
+  assert.deepEqual(blocked.unsupported.map((row) => row.guid), ['101'])
+
+  // 删掉一个控件：guid 集合对不上，同样拒绝。
+  const { gil: gil2, studio: studio2 } = previewStudio()
+  const root2 = studio2.get().root
+  const owner = nodeByGuid(root2, 100)
+  owner.children = owner.children.filter((node) => Number(node.guid) !== 103)
+  const removed = buildGilExport(gil2, root2)
+  assert.equal(removed.blocked, true)
+  assert.deepEqual(removed.missing, ['103'])
 })

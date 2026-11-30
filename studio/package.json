@@ -24,7 +24,8 @@
     "./gil/scene": "./gil/scene.js",
     "./gil/graph": "./gil/graph.js",
     "./gil/archive": "./gil/archive.js",
-    "./gil/authoring": "./gil/authoring.js"
+    "./gil/authoring": "./gil/authoring.js",
+    "./gil/export": "./gil/export.js"
   },
   "files": [
     "index.js",

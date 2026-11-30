@@ -55,11 +55,14 @@ function patchRect(bytes, size) {
   return rebuild(bytes, (field) => (field.tag === 505 ? encodeBytesField(505, vector2(size.x, size.y)) : undefined))
 }
 
-function patchTransform(bytes, size) {
+function patchTransform(bytes, edit) {
   return rebuild(bytes, (field) => {
     if (field.tag !== 12 || field.wire !== 2) return undefined
     const platforms = rebuild(field.value, (platform) => {
       if (platform.tag !== 501 || platform.wire !== 2) return undefined
+      const index = takeVarint(parseFields(platform.value), 501)?.value ?? 0
+      const size = edit.sizes?.[index] ?? (edit.size || null)
+      if (!size) return undefined
       const next = rebuild(platform.value, (part) => (part.tag === 502 && part.wire === 2
         ? encodeBytesField(502, patchRect(part.value, size))
         : undefined))
@@ -71,15 +74,16 @@ function patchTransform(bytes, size) {
 
 function patchDetails(bytes, edit) {
   const wantsTextBox = edit.text != null || edit.fontSize != null
+  const wantsTransform = Boolean(edit.size || edit.sizes)
   return rebuild(bytes, (field) => {
     if (wantsTextBox && field.tag === 19 && field.wire === 2) return encodeBytesField(19, patchTextBox(field.value, edit))
-    if (edit.size && field.tag === 13 && field.wire === 2) return encodeBytesField(13, patchTransform(field.value, edit.size))
+    if (wantsTransform && field.tag === 13 && field.wire === 2) return encodeBytesField(13, patchTransform(field.value, edit))
     return undefined
   })
 }
 
 function patchDataRow(bytes, edit) {
-  const wantsDetails = edit.text != null || edit.fontSize != null || edit.size
+  const wantsDetails = edit.text != null || edit.fontSize != null || edit.size || edit.sizes
   return rebuild(bytes, (field) => {
     if (edit.name != null && field.tag === 12 && field.wire === 2) return encodeBytesField(12, patchName(field.value, edit.name))
     if (wantsDetails && field.tag === 503 && field.wire === 2) return encodeBytesField(503, patchDetails(field.value, edit))
