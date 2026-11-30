@@ -500,7 +500,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     React.useEffect(() => {
       let cancelled = false
       Promise.resolve()
-        .then(() => api('render-settings'))
+        .then(() => api(sessionId, 'render-settings'))
         .then(value => {
           if (cancelled || !value?.maskContour) return
           setRenderSettings({ maskContour: value.maskContour })
@@ -511,7 +511,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const saveRenderSettings = value => {
       setRenderSettings({ maskContour: value })
       void Promise.resolve()
-        .then(() => api('render-settings', { maskContour: value }))
+        .then(() => api(sessionId, 'render-settings', { maskContour: value }))
         .catch(() => setMessage('本机渲染设置未保存；当前页面仍按所选规则显示'))
     }
     const [showResources, setShowResources] = React.useState(false)

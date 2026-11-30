@@ -75,9 +75,13 @@ test('browser wheel, real mouse drag, scrollbar and touch scroll both viewport t
   }
   for (const [name, x] of [['LongText', 600], ['Grid', 1000]]) {
     const p = point(x, 450)
+    // 试玩视口把 DOM deltaY 取反（向上拨才显示后面的行/项，见 browser-session 的
+    // onWheel），所以先跳到列表中段，让两个方向都不被夹取，再验证真实滚轮。
+    await h.api('pointer', { type: 'wheel', x, y: 450, deltaY: 320 })
     await input({ type: 'mouseWheel', ...p, deltaX: 0, deltaY: 30 })
-    await waitOffset(name, n => n > 30)
-    const before = await offset(name)
+    await waitOffset(name, n => n < 319)
+    await input({ type: 'mouseWheel', ...p, deltaX: 0, deltaY: -30 })
+    const before = await waitOffset(name, n => Math.abs(n - 320) < 1)
     await input({ type: 'mousePressed', ...p, button: 'left', buttons: 1, clickCount: 1 })
     await input({ type: 'mouseMoved', ...point(x, 490), button: 'left', buttons: 1 })
     await input({ type: 'mouseReleased', ...point(x, 490), button: 'left', buttons: 0, clickCount: 1 })
