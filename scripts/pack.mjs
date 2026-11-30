@@ -37,6 +37,8 @@ export async function packProducts({ build = true } = {}) {
   }
   await writeFile(join(output, 'manifest.json'), JSON.stringify({ artifacts }, null, 2) + '\n')
   await writeFile(join(output, 'SHA256SUMS'), artifacts.map(a => `${a.sha256}  ${a.filename}`).join('\n') + '\n')
+  // 每个产品的 staging 目录每次打包都会重建；打完就清掉，免得 release/ 里堆着三四份源码副本。
+  await cleanGenerated(join(output, 'staging'), output)
   return artifacts
 }
 

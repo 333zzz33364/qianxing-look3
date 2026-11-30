@@ -5,7 +5,7 @@ import { SimulatorController } from 'qxqy-studio/host/controller'
 import { resolveWorkspaceFile, resolveWorkspaceOutput } from 'qxqy-studio/host/workspace'
 import { archivePathKey, remapArchivePath } from '../../studio/host/archive-management.js'
 import { readRenderSettings, writeRenderSettings } from '../../studio/host/render-settings.js'
-import { readGilFile, parseScripts, readGil } from 'qxqy-studio/gil'
+import { describeGil, parseScripts, readGil } from 'qxqy-studio/gil'
 import { gilToArchive } from 'qxqy-studio/gil/archive'
 
 const ACTIONS = new Set(['get', 'patch', 'look2', 'transaction', 'history', 'template', 'image-url', 'import', 'export', 'export-list', 'export-preview', 'archives', 'archive-manage', 'load-archive', 'delete-archive', 'reveal-archive', 'save', 'play', 'script-sync', 'script-sync-apply', 'image-refresh', 'render-settings', 'gil-preview'])
@@ -57,11 +57,13 @@ export class EditorSessions {
       if (action === 'gil-preview') {
         // 只读预览：把 .gil 的界面控件组翻成 look3 存档 JSON 落盘，再让前端走正常的 load-archive 打开。
         const source = resolveWorkspaceFile(this.workspace, body.path)
-        const parsed = readGilFile(source)
+        // 16 MB 的存档解一次要 0.3 s，读两遍（旧写法 readGilFile + 再 readGil 取脚本）纯属浪费。
+        const gil = readGil(source)
+        const parsed = describeGil(gil)
         const name = basename(String(body.path)).replace(/\.(gil|gia|gir|gip|gic)$/i, '')
         const relative = `预览/${name}.gil预览.json`
         const target = resolveWorkspaceOutput(this.workspace, relative)
-        const scripts = parseScripts(readGil(source), { includeSource: true }).rows
+        const scripts = parseScripts(gil, { includeSource: true }).rows
         const archive = gilToArchive(parsed, { name: `${name}（只读预览）`, sourceFile: String(body.path), scripts })
         mkdirSync(dirname(target), { recursive: true })
         writeFileSync(target, JSON.stringify(archive, null, 2) + '\n', 'utf8')

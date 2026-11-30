@@ -27,6 +27,12 @@ function isStaticImage(id) {
   return Number.isSafeInteger(id) && RANGES.some(([min, max]) => id >= min && id <= max)
 }
 
+// 素材站真实存在的编号段。.gil 里的 imageId 未必落在段内（自定义图、其它命名空间），
+// 渲染端先判一次，段外直接画占位框，不要每个控件都去打一次必然 404 的远端请求。
+export function isKnownImageId(id) {
+  return isStaticImage(Number(id))
+}
+
 // Lua field eligibility is not the download list or the editor's slice control.
 export function imageTypeAccess(id, source, fromTemplate) {
   if (imageSourceName(source) !== 'StaticReference' || !isStaticImage(id)) return null

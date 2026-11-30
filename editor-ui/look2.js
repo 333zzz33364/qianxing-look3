@@ -29,7 +29,7 @@ import { createKeyHintPreview } from './key-hint-preview.js'
 import { SIGNAL_PARAM_TYPES, createSignalParam, serializeSignalParams, signalParamHint } from './signal-params.js'
 import { easeTypeLabel } from './ease-labels.js'
 import { entityLabel, signalParamTypeLabel } from './enum-labels.js'
-import { imageAssetKey, imageAssetUrl, imageSourceName, isRemoteImage } from '../studio/assets/catalog.js'
+import { imageAssetKey, imageAssetUrl, imageSourceName, isKnownImageId, isRemoteImage } from '../studio/assets/catalog.js'
 import { loadBrowserImageAsset, loadBrowserImageMetadata, refreshBrowserImage, subscribeImageRefresh } from '../studio/assets/browser.js'
 
 const PLAY_TARGET_GUIDE = playTargetGuide()
@@ -436,7 +436,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     return h(React.Fragment, null,
       h('div', { className: 'look2-box-content', style: { opacity: contentOpacity } },
         h('canvas', { ref: canvasRef, className: 'look2-stage-image', 'data-image-id': sharedImage?.id, 'data-image-source': sharedImage ? imageSourceName(sharedImage.source) : undefined, style: { opacity: Math.max(0, Math.min(1, Number(tint?.a ?? 1))), objectFit: 'fill' }, 'aria-hidden': true }),
-        failed || !src ? h('span', { className: 'look2-image-placeholder' }, failed ? '图片无法显示' : label) : null),
+        failed || !src ? h('span', { className: 'look2-image-placeholder' }, failed ? `缺失素材 · ${box.imageId ?? '无编号'}` : label) : null),
       h('div', { className: 'look2-stage-subtree', style: childrenStyle }, children))
   }
   function AnimationView({ sessionId, beforeActionRef, onWorkspaceReady }) {
@@ -2249,7 +2249,8 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       const officialId = original?.properties?.imageId ?? box.base?.imageId ?? box.imageId
       const source = original?.properties?.imageSource ?? box.base?.imageSource
       const sharedImage = !resource && isRemoteImage(Number(officialId), source) ? { id: Number(officialId), source } : null
-      const officialUrl = sharedImage ? imageAssetUrl(sharedImage.id, 0, source) : source === 'StaticReference' && Number.isSafeInteger(Number(officialId)) && Number(officialId) >= 0 ? `/look2-assets/sprite/${Number(officialId)}.png` : ''
+      // 段外编号（.gil 的自定义图或别的命名空间）不拼 URL：远端必然 404，每个控件各试一次只会满屏报错。
+      const officialUrl = sharedImage ? imageAssetUrl(sharedImage.id, 0, source) : source === 'StaticReference' && isKnownImageId(officialId) ? `/look2-assets/sprite/${Number(officialId)}.png` : ''
       const src = fitted ? primitivePreviewSource(resource.fitData) : resource?.imageUrl || resource?.dataUrl || officialUrl
       const imageType = String(original?.properties?.imageType ?? box.imageType ?? box.base?.imageType ?? '').toLowerCase()
       const borderUrl = !sharedImage && officialUrl && imageType === 'stretch' ? `/look2-assets/border/${Number(officialId)}.json` : ''

@@ -11,6 +11,10 @@ export const ERROR_LOG_CSS = `
 `
 
 const RULES = [
+  [/file does not exist|ENOENT|no such file or directory/i, '文件不存在：请检查路径大小写与扩展名，并确认它在当前工作区内（可在「工作区」一行重新选择）。', 'The file does not exist. Check the path and confirm it is inside the workspace.'],
+  [/path must be a non-empty/i, '路径不能为空：请输入工作区内的相对路径，例如 关卡/我的界面.json。', 'The path is empty. Enter a workspace-relative path such as levels/ui.json.'],
+  [/头部不自洽|魔数|0x326|payload 长度|容器头/i, '这不是有效的千星存档：文件头尾校验失败（总长、魔数 0x326 或 payload 长度对不上）。请确认文件没有被改名、截断或压缩包未解压。', 'Not a valid 千星 archive: its header and trailer do not agree. Confirm the file was not renamed, truncated, or left inside a zip.'],
+  [/\.gil 里没有界面控件组/, '这个存档里没有界面控件组（可能只含场景或节点图），无法生成只读预览。', 'This archive has no client UI control groups, so there is nothing to preview.'],
   [/server container only accepts container nodes/i, '最外层客户端控件容器只能直接包含容器节点；请将按钮等控件添加到内部容器。', 'The outer client UI wrapper only accepts container nodes. Add other controls inside a client container.'],
   [/revision conflict|版本冲突/i, '工程版本已变化，请重新读取当前状态后重试。', 'The document revision has changed. Refresh the current state and try again.'],
   [/add: parent not found|找不到父容器/i, '添加失败：找不到目标父容器，请重新选择容器。', 'Cannot add the control: the parent container was not found. Select a container again.'],
@@ -40,11 +44,13 @@ export function describeEditorError(value) {
   const raw = String(value?.message ?? value ?? '')
   const chinese = /[\u3400-\u9fff]/.test(raw)
   const rule = RULES.find(([pattern]) => pattern.test(raw))
+  // 命中规则时优先用规则里的中文说明：有的错误是「英文前缀 + 中文路径」（file does not exist: 关卡/x.gil），
+  // 只按「含中文就原样显示」判断会把英文原句直接丢给用户。
   return {
     raw,
-    zh: chinese ? raw : rule?.[1] || '操作失败，请查看下方英文原始错误。',
+    zh: rule?.[1] || (chinese ? raw : '操作失败，请查看下方英文原始错误。'),
     en: chinese ? rule?.[2] || 'The operation failed. See the original error for details.' : raw,
-    translated: Boolean(rule),
+    translated: Boolean(rule?.[1] || rule?.[2]),
   }
 }
 

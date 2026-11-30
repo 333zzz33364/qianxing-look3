@@ -122,6 +122,20 @@ test('known English and Chinese errors have bilingual descriptions without losin
   assert.equal(describeEditorError('新出现的未知错误').translated, false)
 })
 
+test('archive open failures explain themselves instead of echoing the raw English error', () => {
+  const missing = describeEditorError('file does not exist: 关卡/我的界面.gil')
+  assert.match(missing.zh, /文件不存在/)
+  assert.equal(missing.translated, true)
+  const emptyPath = describeEditorError('path must be a non-empty workspace-relative path')
+  assert.match(emptyPath.zh, /路径不能为空/)
+  const broken = describeEditorError('.gil 头部不自洽（总长 4096 / 魔数 0x326 / payload 长度 0）')
+  assert.match(broken.zh, /不是有效的千星存档/)
+  assert.equal(broken.raw, '.gil 头部不自洽（总长 4096 / 魔数 0x326 / payload 长度 0）')
+  assert.match(broken.en, /not a valid/i)
+  const noUi = describeEditorError('.gil 里没有界面控件组，无法生成预览')
+  assert.match(noUi.en, /no client UI control groups/)
+})
+
 test('adding immediately after a queued selection uses the newly selected parent rather than a stale render', async () => {
   const previousDocument = globalThis.document
   globalThis.document = { activeElement: null }
