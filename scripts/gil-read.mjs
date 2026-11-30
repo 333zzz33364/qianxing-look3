@@ -11,7 +11,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { readGilFile, formatGilReport } from '../studio/gil/index.js'
+import { readGilFile, formatGilReport, readGil, parseScripts } from '../studio/gil/index.js'
 import { gilToArchive } from '../studio/gil/archive.js'
 
 const args = process.argv.slice(2)
@@ -68,9 +68,11 @@ if (jsonOut) {
 // 只读预览：把界面控件组转成 look3 存档 JSON，编辑器里「打开存档」就能在 Look2 舞台上看（不写回 .gil）。
 const authoringOut = valueOf('authoring')
 if (authoringOut) {
+  const scriptRows = parseScripts(readGil(resolve(file)), { includeSource: true }).rows
   const archive = gilToArchive(result, {
     name: `${summaryName(file)}（只读预览）`,
     sourceFile: resolve(file),
+    scripts: scriptRows,
   })
   writeFileSync(resolve(authoringOut), JSON.stringify(archive, null, 2) + '\n', 'utf8')
   process.stdout.write(`→ ${resolve(authoringOut)}（可在编辑器里作为存档打开，只读预览）\n`)

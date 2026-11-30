@@ -209,7 +209,8 @@ test('authoring: the control tree converts into a look3 project seed with per-pl
 
 test('authoring: the seed becomes an archive the editor can open read-only', () => {
   const result = describeGil(parseGil(buildFullGil()))
-  const archive = gilToArchive(result, { name: '只读预览' })
+  const scripts = parseScripts(parseGil(buildFullGil()), { includeSource: true }).rows
+  const archive = gilToArchive(result, { name: '只读预览', scripts })
   assert.ok(archive.format.startsWith('qxqy-simulator-save'))
   const root = archive.assets.server.root
   assert.equal(root.kind, 'server-container')
@@ -218,4 +219,8 @@ test('authoring: the seed becomes an archive the editor can open read-only', () 
   assert.equal(root.children[0].children.length, 1)
   assert.equal(root.children[0].children[0].kind, 'container')
   assert.equal(root.children[0].children[0].children.map((node) => node.kind).join(','), 'image,textbox,container,container')
+  assert.equal(archive.assets.scripts.length, 1)
+  assert.equal(archive.assets.scripts[0].path, 'main.lua')
+  assert.match(archive.assets.scripts[0].source, /print\(\"合成\"\)/)
+  assert.equal(archive.assets.scripts[0].controlId, '', '还没找到绑定字段，脚本不挂载')
 })

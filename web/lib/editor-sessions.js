@@ -5,7 +5,7 @@ import { SimulatorController } from 'qxqy-studio/host/controller'
 import { resolveWorkspaceFile, resolveWorkspaceOutput } from 'qxqy-studio/host/workspace'
 import { archivePathKey, remapArchivePath } from '../../studio/host/archive-management.js'
 import { readRenderSettings, writeRenderSettings } from '../../studio/host/render-settings.js'
-import { readGilFile } from 'qxqy-studio/gil'
+import { readGilFile, parseScripts, readGil } from 'qxqy-studio/gil'
 import { gilToArchive } from 'qxqy-studio/gil/archive'
 
 const ACTIONS = new Set(['get', 'patch', 'look2', 'transaction', 'history', 'template', 'image-url', 'import', 'export', 'export-list', 'export-preview', 'archives', 'archive-manage', 'load-archive', 'delete-archive', 'reveal-archive', 'save', 'play', 'script-sync', 'script-sync-apply', 'image-refresh', 'render-settings', 'gil-preview'])
@@ -61,7 +61,8 @@ export class EditorSessions {
         const name = basename(String(body.path)).replace(/\.(gil|gia|gir|gip|gic)$/i, '')
         const relative = `预览/${name}.gil预览.json`
         const target = resolveWorkspaceOutput(this.workspace, relative)
-        const archive = gilToArchive(parsed, { name: `${name}（只读预览）`, sourceFile: String(body.path) })
+        const scripts = parseScripts(readGil(source), { includeSource: true }).rows
+        const archive = gilToArchive(parsed, { name: `${name}（只读预览）`, sourceFile: String(body.path), scripts })
         mkdirSync(dirname(target), { recursive: true })
         writeFileSync(target, JSON.stringify(archive, null, 2) + '\n', 'utf8')
         return { path: relative.replaceAll('\\', '/'), controls: parsed.ui.count, levelName: parsed.summary.levelName, source: String(body.path) }
