@@ -115,18 +115,29 @@ test('percentage mask ranges multiply dual-axis coverage in the scene and flat P
   assert.equal(await alphaPixel(pixel, 79, 51), 19, 'legacy Pixel mode keeps the minimum of both axis fades')
 })
 
-test('reverse masks reveal the viewport exterior and compose through rotated nested PNG masks', async () => {
+test('reverse masks complement only inside the mask rectangle, never outside it', async () => {
   const reverse = structuredClone(maskScenes().single)
-  Object.assign(reverse.nodes.find(node => node.id === 'mask'), {
-    enableSoftEdge: false, reverseMaskArea: true,
-  })
-  Object.assign(reverse.nodes.find(node => node.id === 'red'), { sourceWidth: 180, sourceHeight: 120 })
+  Object.assign(reverse.nodes.find(node => node.id === 'mask'), { reverseMaskArea: true })
+  Object.assign(reverse.nodes.find(node => node.id === 'red'), { sourceWidth: 180, sourceHeight: 60 })
   const reversePng = renderScenePng(reverse, 240, 160, { background: 'transparent' })
   assert.deepEqual(reversePng.data,
     renderPaintPng(flattenScenePaint(reverse), 240, 160, { background: 'transparent' }).data)
-  assert.equal(await alphaPixel(reversePng, 40, 80), 255, 'pixels outside an inverse mask survive')
-  assert.equal(await alphaPixel(reversePng, 120, 80), 0, 'pixels inside an inverse mask are hidden')
-  assert.equal(await alphaPixel(reversePng, 200, 80), 255, 'inverse coverage includes the far viewport side')
+  // 反转是「矩形内 1-coverage」：实心区与框外都透明，只有羽化边留下部分可见。
+  for (const [x, y] of [[60, 80], [100, 80], [110, 80], [120, 80]]) {
+    assert.equal(await alphaPixel(reversePng, x, y), 0, `reverse hides ${x},${y}`)
+  }
+  const feathered = await alphaPixel(reversePng, 80, 80)
+  assert.ok(Math.abs(feathered - 121) <= 2, `羽化边应约为 255-134，实际 ${feathered}`)
+
+  const hard = structuredClone(maskScenes().single)
+  Object.assign(hard.nodes.find(node => node.id === 'mask'), { enableSoftEdge: false, reverseMaskArea: true })
+  Object.assign(hard.nodes.find(node => node.id === 'red'), { sourceWidth: 180, sourceHeight: 60 })
+  const hardPng = renderScenePng(hard, 240, 160, { background: 'transparent' })
+  assert.equal(await alphaPixel(hardPng, 120, 80), 0, '反转硬边矩形整块透明')
+  assert.equal(await alphaPixel(hardPng, 40, 80), 0, '框外不被反转揭示')
+  hard.nodes.find(node => node.id === 'mask').enableMask = false
+  assert.equal(await alphaPixel(renderScenePng(hard, 240, 160, { background: 'transparent' }), 120, 80), 255,
+    '关掉遮罩后同一内容可见')
 
   const nested = structuredClone(maskScenes().nested)
   const inner = nested.nodes.find(node => node.id === 'inner')
@@ -137,9 +148,8 @@ test('reverse masks reveal the viewport exterior and compose through rotated nes
   const nestedPng = renderScenePng(nested, 240, 160, { background: 'transparent' })
   assert.deepEqual(nestedPng.data,
     renderPaintPng(flattenScenePaint(nested), 240, 160, { background: 'transparent' }).data)
-  assert.equal(await alphaPixel(nestedPng, 125, 80), 255, 'outside the rotated inner mask but inside its parent')
-  assert.equal(await alphaPixel(nestedPng, 135, 80), 0, 'inside the rotated inner inverse mask')
-  assert.equal(await alphaPixel(nestedPng, 180, 80), 0, 'outer mask still clips beyond its own boundary')
+  assert.equal(await alphaPixel(nestedPng, 125, 80), 0, '旋转内层反转后自身矩形内也透明')
+  assert.equal(await alphaPixel(nestedPng, 180, 80), 0, '外层遮罩仍在自己的边界外裁切')
 })
 
 test('soft masks composite groups once, multiply nested groups, and retain empty coverage', async () => {

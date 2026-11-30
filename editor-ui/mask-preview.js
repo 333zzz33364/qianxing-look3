@@ -17,7 +17,9 @@ export function createMaskedControls(React) {
       paintMaskCanvas(canvas, mask)
       return canvas.toDataURL('image/png')
     }, [width, height, featherX, featherY])
-    if (!(width > 0 && height > 0) || !invertMatrix(m)) return null
+    // 反转硬边矩形在矩形内整块补成透明，等于不显示任何后代，不必画遮罩。
+    const empty = mask.reverse && !(featherX > 0 || featherY > 0)
+    if (!(width > 0 && height > 0) || empty || !invertMatrix(m)) return null
     const tx = m.tx - m.a * width / 2 + m.c * height / 2
     const ty = canvasHeight - m.ty + m.b * width / 2 - m.d * height / 2
     const transform = `matrix(${m.a} ${-m.b} ${-m.c} ${m.d} ${tx} ${ty})`

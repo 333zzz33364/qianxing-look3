@@ -71,7 +71,7 @@ renderer.ready.then(() => window.ready = true);
   const single = maskScenes().single
   const reverse = structuredClone(single)
   Object.assign(reverse.nodes.find(node => node.id === 'mask'), { enableSoftEdge: false, reverseMaskArea: true })
-  extraCases.push(['reverse outside', reverse, [[50, 80], [90, 80], [180, 80]], [255, 0, 255]])
+  extraCases.push(['reverse outside', reverse, [[50, 80], [90, 80], [180, 80]], [0, 0, 0]])
   const hardPercentage = structuredClone(single)
   Object.assign(hardPercentage.nodes.find(node=>node.id==='mask'), {
     enableSoftEdge:false,softEdgeMode:'Percentage',horizontalSoftRange:50,verticalSoftRange:50,
@@ -88,13 +88,13 @@ renderer.ready.then(() => window.ready = true);
   Object.assign(nestedReverse.nodes.find(node => node.id === 'inner'), {
     sourceWidth: 40, enableSoftEdge: false, reverseMaskArea: true,
   })
-  extraCases.push(['nested reverse', nestedReverse, [[80, 80], [120, 80], [160, 80], [180, 80]], [255, 0, 255, 0]])
+  extraCases.push(['nested reverse', nestedReverse, [[80, 80], [120, 80], [160, 80], [180, 80]], [0, 0, 0, 0]])
   const rotatedNested = structuredClone(nestedReverse)
   Object.assign(rotatedNested.nodes.find(node=>node.id==='root'), {
     group:true,matrix:{a:0,b:0.8,c:-0.8,d:0,tx:120,ty:80},
   })
   rotatedNested.nodes.find(node=>node.id==='inner').group=true
-  extraCases.push(['rotated scaled nested reverse',rotatedNested,[[120,50],[120,80],[120,110],[120,140]],[255,0,255,0]])
+  extraCases.push(['rotated scaled nested reverse',rotatedNested,[[120,50],[120,80],[120,110],[120,140]],[0,0,0,0]])
   for (const clockwise of [true, false]) {
     const radial = structuredClone(single)
     Object.assign(radial.nodes.find(node => node.id === 'mask'), { enableMask: false, enableSoftEdge: false })

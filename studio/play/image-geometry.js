@@ -198,8 +198,11 @@ export function imageMaskBaseCoverage(localX, localY, mask) {
   return coverage
 }
 
-/** Inverted mask means the complement of every nonzero covered sample. */
+/** 反转遮罩只在遮罩自身矩形内取补集；框外（含旋转矩形的屏幕包围盒四角）仍是透明。 */
 export function imageMaskCoverage(localX, localY, mask) {
+  const width = Math.max(0, finite(mask?.width, 0))
+  const height = Math.max(0, finite(mask?.height, 0))
+  if (!(Math.abs(finite(localX, 0)) < width / 2 && Math.abs(finite(localY, 0)) < height / 2)) return 0
   const coverage = imageMaskBaseCoverage(localX, localY, mask)
-  return mask?.reverse ? (coverage > 0 ? 0 : 1) : coverage
+  return mask?.reverse ? 1 - coverage : coverage
 }
