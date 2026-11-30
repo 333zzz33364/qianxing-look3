@@ -241,14 +241,20 @@ renderer.ready.then(() => window.ready = true);
   assert.equal(await browser.evaluate(`oldMaskTexture.destroyed`), true)
 })
 
-// 这条用例断言的是旧 SimulatorView 的编辑器 DOM（.qxsim-stage / [data-mask-id] /
-// 「羽化宽度」字段 / mask画布可见性）。活跃编辑器已换成 Look2（editor-ui/look2.js），
-// 它只有「遮罩覆盖规则」下拉，没有羽化/图元/遮罩可见性的属性编辑，所以这里没有可断言
-// 的 DOM，不能靠改选择器通过。缺口记录在项目工作记忆（遮罩编辑 UI 未迁到 Look2）。
-test('editor DOM applies grouped feathering, updates mask settings and leaves selection editable', {
-  skip: !process.env.QXQY_BROWSER || '活跃 Look2 编辑器没有遮罩羽化/可见性属性编辑（旧 SimulatorView 已停用）', timeout: 90_000,
+// 这条用例把旧的 SimulatorView DOM 契约换成活跃 Look2 编辑器的契约：属性页里
+// 的遮罩设置、舞台按嵌套羽化显示、字段提交立即生效、非图片节点没有遮罩设置、
+// 关闭遮罩后子控件仍可选中编辑。旧用例断言的 .qxsim-stage/[data-mask-id]/
+// [data-control-id] 只存在于已不再挂载的 SimulatorView（导出别名已指向 Look2View）。
+test('Look2 editor edits mask fields and shows nested feathering without a reload', {
+  skip: !process.env.QXQY_BROWSER, timeout: 120_000,
 }, async t => {
-  const directory = mkdtempSync(join(tmpdir(), 'qxqy-editor-mask-'))
+  const directory = mkdtempSync(join(tmpdir(), 'qxqy-look2-mask-'))
+  // 作者预览的遮罩规则存在本机 render.json（不进工程存档）。本机可能被用户改成
+  // 透明轮廓，会让「实心区域」采样随素材 alpha 变化；这里固定成几何矩形。
+  const configPath = join(directory, 'render.json')
+  writeFileSync(configPath, JSON.stringify({ maskContour: 'geometry' }))
+  const previousConfig = process.env.QXQY_RENDER_CONFIG_PATH
+  process.env.QXQY_RENDER_CONFIG_PATH = configPath
   const project = editorMaskProject({ nested: true })
   const inner = project.root.children[0].children.find(n => n.id === 'mask').children[0]
   for (const image of [inner, ...inner.children]) for (const transform of Object.values(image.transformByPlatform)) transform.size.y = 100
@@ -262,106 +268,142 @@ test('editor DOM applies grouped feathering, updates mask settings and leaves se
   writeFileSync(join(directory, 'mask.save.json'), JSON.stringify(studio.archiveData()))
   const app = await createWebServer({ workspace: directory, port: 0, initialPath: 'mask.save.json', imageAssets: images })
   let browser
-  t.after(async () => { await browser?.close(); await app.close(); rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) })
+  t.after(async () => {
+    await browser?.close()
+    await app.close()
+    if (previousConfig === undefined) delete process.env.QXQY_RENDER_CONFIG_PATH
+    else process.env.QXQY_RENDER_CONFIG_PATH = previousConfig
+    rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })
   browser = await startTestBrowser(directory)
   const { evaluate, wait, send, sessionId } = browser
-  await send('Emulation.setDeviceMetricsOverride', { width: 2400, height: 1250, deviceScaleFactor: 1, mobile: false }, sessionId)
-  const sample = async () => {
-    const clip = await evaluate(`(()=>{const r=document.querySelector('.qxsim-stage').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1}})()`)
-    const shot = await send('Page.captureScreenshot', { format: 'png', clip }, sessionId)
-    const ctx = createCanvas(1600, 900).getContext('2d')
-    ctx.drawImage(await loadImage(Buffer.from(shot.data, 'base64')), 0, 0)
-    return (x, y) => [...ctx.getImageData(x, y, 1, 1).data]
+  await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }, sessionId)
+  const click = async (x, y) => {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, sessionId)
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }, sessionId)
   }
-  await browser.navigate(app.url + '/editor')
-  await wait(`Boolean(document.querySelector('.qxsim-stage'))`)
-  await evaluate(`(() => {
-    const zoom=document.querySelector('[aria-label="画布缩放"]');zoom.value='1';zoom.dispatchEvent(new Event('change',{bubbles:true}));
-    const style=document.createElement('style');style.textContent='.qxsim-stage{background:#000!important;border:0!important}.qxsim-stage:before,.qxsim-stage:after{display:none}';document.head.append(style);
-  })()`)
-  await wait(`document.querySelector('.qxsim-stage').getBoundingClientRect().width === 1600`)
-  assert.equal(await evaluate(`document.querySelectorAll('[data-mask-id="mask"] [data-control-id]').length`), 4)
-  let pixel = await sample()
-  assert.deepEqual(pixel(740, 450), [0, 0, 0, 255])
-  assert.ok(Math.abs(pixel(760, 450)[0] - 70) <= 3, 'nested groups multiply; overlapping children share each feather')
-  assert.deepEqual(pixel(800, 450), [255, 0, 0, 255])
-  assert.deepEqual(pixel(910, 450), [0, 0, 255, 255])
-  await evaluate(`Array.from(document.querySelectorAll('.qxsim-row')).find(row=>row.querySelector('.qxsim-row-label')?.textContent==='mask').click()`)
-  await wait(`Boolean(document.querySelector('[data-selection-id="mask"]'))`)
-  const previousMask = await evaluate(`document.querySelector('[data-mask-id="mask"]').style.maskImage`)
-  await evaluate(`(() => {
-    const row=Array.from(document.querySelectorAll('.qxsim-pair')).find(row=>row.querySelector('.qxsim-pair-name')?.textContent==='羽化宽度');
-    const input=row.querySelector('input');input.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'40');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  })()`)
-  await evaluate(`document.activeElement.blur()`)
-  await wait(`document.querySelector('[data-mask-id="mask"]').style.maskImage !== ${JSON.stringify(previousMask)}`)
-  pixel = await sample()
-  assert.ok(Math.abs(pixel(760, 450)[0] - 35) <= 3, 'inspector commit updates feathering without a page refresh')
-  await evaluate(`Array.from(document.querySelectorAll('.qxsim-row')).find(row=>row.querySelector('.qxsim-row-label')?.textContent==='red').click()`)
-  await wait(`Boolean(document.querySelector('[data-selection-id="red"]'))`)
-  assert.equal(await evaluate(`document.querySelector('[data-selection-id="red"]').closest('.qxsim-mask-group') === null`), true)
-  await evaluate(`document.querySelector('[aria-label="mask画布可见性"]').click()`)
-  await wait(`!document.querySelector('[data-control-id="red"]')`)
-  assert.equal(await evaluate(`Boolean(document.querySelector('[data-control-id="sibling"]'))`), true)
-  await evaluate(`document.querySelector('[aria-label="mask画布可见性"]').click()`)
-  await wait(`Boolean(document.querySelector('[data-control-id="red"]'))`)
-  const select = async id => {
-    await evaluate(`Array.from(document.querySelectorAll('.qxsim-row')).find(row=>row.querySelector('.qxsim-row-label')?.textContent===${JSON.stringify(id)}).click()`)
-    await wait(`Boolean(document.querySelector('[data-selection-id="${id}"]'))`)
+  const selectNode = async name => {
+    const point = await evaluate(`(() => {
+      const el = [...document.querySelectorAll('.look2-tree-row .tree-name')].find(node => node.textContent.trim() === ${JSON.stringify(name)})
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { x: rect.x + 8, y: rect.y + rect.height / 2 }
+    })()`)
+    assert.ok(point, `控件树里应有 ${name}`)
+    await click(point.x, point.y)
+    await wait(`[...document.querySelectorAll('.look2-tree-row.sel .tree-name')].some(el => el.textContent.trim() === ${JSON.stringify(name)})`)
+  }
+  const hasSection = label => evaluate(`[...document.querySelectorAll('.look2-inspector summary')].some(el => el.textContent.includes(${JSON.stringify(label)}))`)
+  // 舞台按 CSS 缩放出画布，像素采样会把羽化宽度（像素单位）压得比截图分辨率还小；
+  // 这里直接解码 Look2 烘进 CSS mask-image 的那张 alpha 图，读每一层的覆盖率。
+  // 层在 DOM 里的先后会随重排变化，所以按「所有遮罩层」一起看，不认下标。
+  const maskLayers = async () => {
+    const list = await evaluate(`[...document.querySelectorAll('.look2-stage-subtree')].filter(el => el.style.maskImage.startsWith('url(')).map(el => el.style.maskImage.slice(5, -2))`)
+    const layers = []
+    for (const data of list) {
+      assert.ok(data.startsWith('data:image/png'), '舞台应把遮罩烘成 PNG data URL')
+      const image = await loadImage(Buffer.from(data.split(',')[1], 'base64'))
+      const context = createCanvas(image.width, image.height).getContext('2d')
+      context.drawImage(image, 0, 0)
+      const alpha = (fx, fy) => context.getImageData(Math.round((image.width - 1) * fx), Math.round((image.height - 1) * fy), 1, 1).data[3]
+      const pixels = context.getImageData(0, 0, image.width, image.height).data
+      let digest = 0
+      for (let index = 3; index < pixels.length; index += 4) digest += pixels[index]
+      layers.push({ width: image.width, height: image.height, alpha, digest })
+    }
+    return layers
+  }
+  const setNumber = async (label, value) => {
+    const ok = await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.qxsim-field')].find(el => el.textContent.includes(${JSON.stringify(label)}))
+      const input = row?.querySelector('input')
+      if (!input) return false
+      input.focus()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(String(value))})
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.blur()
+      return true
+    })()`)
+    assert.equal(ok, true, `属性页应有 ${label}`)
   }
   const toggle = async label => {
-    await evaluate(`Array.from(document.querySelectorAll('.qxsim-switch-row')).find(row=>row.querySelector('span').textContent===${JSON.stringify(label)}).querySelector('input').click()`)
+    const ok = await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.qxsim-switch-row')].find(el => el.textContent.trim() === ${JSON.stringify(label)})
+      const input = row?.querySelector('input')
+      if (!input) return false
+      input.click()
+      return true
+    })()`)
+    assert.equal(ok, true, `属性页应有「${label}」开关`)
   }
-  const number = async (label, value) => {
-    await evaluate(`(()=>{const input=Array.from(document.querySelectorAll('.qxsim-field')).find(row=>row.querySelector('.qxsim-field-label')?.textContent===${JSON.stringify(label)}).querySelector('input');input.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(String(value))});input.dispatchEvent(new Event('input',{bubbles:true}));})()`)
-    await evaluate(`document.activeElement.blur()`)
-  }
-  await select('mask')
-  await toggle('开启遮罩')
-  await wait(`!document.querySelector('[data-mask-id="mask"]')`)
-  await select('inner')
-  await toggle('边缘羽化')
-  await wait(`!Array.from(document.querySelectorAll('.qxsim-switch-row')).find(row=>row.textContent==='边缘羽化').querySelector('input').checked`)
-  await number('imageId', 100002)
-  await wait(`document.querySelector('[data-control-id="inner"]').style.borderRadius === '50%' && document.querySelector('[data-mask-id="inner"]').style.maskImage.includes('image')`)
-  // Samples avoid the independent selection outline on the mask rectangle.
-  pixel = await sample()
-  assert.deepEqual(pixel(800, 450), [255, 0, 0, 255])
-  assert.deepEqual(pixel(760, 410), [0, 0, 0, 255], 'circle clips the rectangle corner in DOM')
-  await toggle('遮罩区域反转')
-  await wait(`Array.from(document.querySelectorAll('.qxsim-switch-row')).find(row=>row.textContent==='遮罩区域反转').querySelector('input').checked`)
-  pixel = await sample()
-  assert.deepEqual(pixel(800, 450), [0, 0, 0, 255])
-  assert.deepEqual(pixel(760, 410), [255, 0, 0, 255])
-  assert.deepEqual(pixel(730, 450), [0, 0, 0, 255], 'reversed DOM mask still clips outside its rectangle')
-  await number('imageId', 100006)
-  await wait(`document.querySelector('[data-control-id="inner"]').style.maskImage.includes('radial-gradient')`)
-  pixel = await sample()
-  assert.deepEqual(pixel(800, 450), [255, 0, 0, 255], 'inverted ring preserves the hole')
-  assert.deepEqual(pixel(845, 450), [0, 0, 0, 255], 'inverted ring hides its band')
-  await toggle('遮罩区域反转')
-  await number('imageId', 101001)
-  await wait(`!!document.querySelector('[data-control-id="inner"] canvas[data-image-id="101001"]')`)
-  await wait(`document.querySelector('[data-mask-id="inner"]').style.maskImage.includes('image')`)
-  pixel = await sample()
-  assert.deepEqual(pixel(800, 450), [0, 0, 0, 255], 'remote alpha hole reaches DOM')
-  assert.deepEqual(pixel(762, 450), [0, 0, 0, 255], 'default Stretch retains a two-unit border')
-  const typeSelect = 'document.querySelector(\'[aria-label="图片类型"]\')'
-  await wait(`${typeSelect}?.selectedOptions[0]?.textContent === '自动（拉伸）'`)
-  const chooseType = value => evaluate(`(()=>{const select=${typeSelect};select.value=${JSON.stringify(value)};select.dispatchEvent(new Event('change',{bubbles:true}));})()`)
-  await chooseType('Stretch')
-  await wait(`${typeSelect}?.selectedOptions[0]?.textContent === '拉伸'`)
 
-  await chooseType('Basic')
-  await wait(`document.querySelector('[data-control-id="inner"] canvas').dataset.imageType === 'Basic'`)
-  pixel = await sample()
-  assert.deepEqual(pixel(762, 450), [255, 0, 0, 255], 'Basic alpha border expands with the image')
-  const oldMask = await evaluate(`document.querySelector('[data-mask-id="inner"]').style.maskImage`)
-  assetContext.fillStyle = '#fff'; assetContext.fillRect(0, 0, 10, 10)
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='↻ 重新下载此素材').click()`)
-  await wait(`document.querySelector('[data-mask-id="inner"]').style.maskImage !== ${JSON.stringify(oldMask)}`)
-  pixel = await sample()
-  assert.deepEqual(pixel(800, 450), [255, 0, 0, 255], 'refresh changes coverage without reload')
+  // 遮罩图层是异步栅格出来的（图片解码 + 覆盖率），所以按数值轮询并记录观测序列。
+  const pollMaskLayers = async (expected, label) => {
+    const started = Date.now()
+    const seen = []
+    while (Date.now() - started < 15_000) {
+      const value = await evaluate(`[...document.querySelectorAll('.look2-stage-subtree')].filter(el => el.style.maskImage.startsWith('url(')).length`)
+      seen.push(value)
+      if (value === expected) return value
+      await new Promise(resolve => setTimeout(resolve, 150))
+    }
+    assert.fail(`${label} 超时：期望 ${expected}，观测 ${JSON.stringify(seen.slice(-10))}`)
+  }
+
+  await browser.navigate(app.url + '/editor')
+  await wait(`document.querySelectorAll('.look2-tree-row').length >= 6`)
+
+  // 遮罩层的栅格是异步的，改完字段后按「覆盖率指纹变化」轮询，别只看层数。
+  const pollLayerChange = async (before, label) => {
+    const started = Date.now()
+    while (Date.now() - started < 15_000) {
+      const next = await maskLayers()
+      if (next.length === before.length && next.some((layer, index) => layer.digest !== before[index])) return next
+      await new Promise(resolve => setTimeout(resolve, 150))
+    }
+    assert.fail(`${label} 超时：覆盖率没有重新栅格`)
+  }
+
+  // 图片节点才有图片/遮罩设置；默认值来自工程。
+  await selectNode('mask')
+  assert.equal(await hasSection('遮罩设置'), true)
+  assert.equal(await hasSection('图片设置'), true)
+  assert.equal(await evaluate(`[...document.querySelectorAll('.qxsim-switch-row')].filter(el => el.textContent.trim() === '开启遮罩').length`), 1)
+  await pollMaskLayers(2, '嵌套的两层遮罩都应在舞台上生效')
+
+  // 嵌套羽化：每一层遮罩中心满量，靠近边缘被羽化削掉。
+  let layers = await maskLayers()
+  assert.equal(layers.length, 2)
+  for (const layer of layers) {
+    assert.equal(layer.alpha(.5, .5), 255, '遮罩中心应完全不透明')
+    const edge = layer.alpha(.08, .5)
+    assert.ok(edge > 10 && edge < 235, `羽化边缘应是半透明：${edge}`)
+  }
+
+  // 改羽化宽度：提交后舞台立即重新栅格，不需要刷新。
+  const beforeFeather = layers.map(layer => layer.digest)
+  await setNumber('羽化宽度 X', 40)
+  layers = await pollLayerChange(beforeFeather, '改羽化宽度')
+  assert.equal(layers[0].alpha(.5, .5), 255, '中心仍满量')
+
+  // 遮罩区域反转：被反转的那一层中心变成补集（全透明）。
+  const beforeReverse = layers.map(layer => layer.digest)
+  await toggle('遮罩区域反转')
+  await wait(`[...document.querySelectorAll('.qxsim-switch-row')].some(el => el.textContent.trim() === '遮罩区域反转' && el.querySelector('input').checked)`)
+  layers = await pollLayerChange(beforeReverse, '遮罩区域反转')
+  assert.ok(layers.some(layer => layer.alpha(.5, .5) === 0), '反转后应有一层中心变成补集')
+
+  // 非图片节点没有遮罩/图片设置，仍有自己的容器设置，选中不会丢。
+  await selectNode('容器节点')
+  assert.equal(await hasSection('遮罩设置'), false)
+  assert.equal(await hasSection('图片设置'), false)
+  assert.equal(await hasSection('容器节点设置'), true)
+
+  // 关掉开启遮罩：该层退出舞台遮罩，子控件仍可选中编辑。
+  await selectNode('mask')
+  await toggle('开启遮罩')
+  await wait(`[...document.querySelectorAll('.look2-stage-subtree')].filter(el => el.style.maskImage.startsWith('url(')).length === 1`)
+  await selectNode('red')
+  assert.equal(await hasSection('图片设置'), true)
+  assert.equal(await hasSection('遮罩设置'), true, '子控件自己也是图片节点')
 })

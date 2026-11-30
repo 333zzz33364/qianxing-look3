@@ -244,63 +244,24 @@ test('browser plays packed effects, preserves manual frames and composition, and
   await browser.evaluate(`vfxRenderer.destroy(); document.getElementById('test-stage').remove()`)
   assert.deepEqual(await browser.evaluate('vfxErrors'), [])
 })
-
-// 旧 SimulatorView 的动效选择器 DOM（[data-ui-vfx-picker]、.qxsim-row、
-// 「动效层级」/「Effect画布可见性」）在活跃 Look2 编辑器里不存在：Look2 只保留试玩
-// 平面的 UIVfxEffects 预览，素材选择走素材库面板（由 look3-vfx-browser 用例覆盖）。
-// 因此这里没有可断言的 DOM，缺口与后续迁移记录在项目工作记忆。
-test('editor picker, layering, replay and failure recovery remain editable; preview mode releases effects', {
-  skip: !process.env.QXQY_BROWSER || '活跃 Look2 编辑器没有旧 SimulatorView 的动效选择器 DOM', timeout: 90_000,
+// 旧用例的前半段断言的是已停用 SimulatorView 的动效选择器 DOM
+// （[data-ui-vfx-picker]、「动效层级」、「Effect画布可见性」）。活跃 Look2 编辑器的
+// 动效素材选择由 look3-vfx-browser.test.mjs 覆盖；这里保留仍在用的只读预览/试玩半段。
+test('preview page releases UI effects when leaving play mode', {
+  skip: !process.env.QXQY_BROWSER, timeout: 90_000,
 }, async t => {
-  const env = await setup(t), { app, directory, id } = env
+  const env = await setup(t), { app, directory } = env
   const browser = env.browser = await startTestBrowser(directory)
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.vfxErrors=[];window.addEventListener('error',e=>vfxErrors.push(e.message));
     window.addEventListener('unhandledrejection',e=>vfxErrors.push(String(e.reason)));
   ` }, browser.sessionId)
-  await browser.navigate(app.url + '/editor')
-  await browser.wait(`document.querySelector('.qxsim-stage [data-ui-vfx]')?.style.display === ''`)
-  await browser.evaluate(`Array.from(document.querySelectorAll('.qxsim-row')).find(row=>row.querySelector('.qxsim-row-label')?.textContent==='Effect').click()`)
-  await browser.wait(`Boolean(document.querySelector('[data-ui-vfx-picker]'))`)
-  const click = text => browser.evaluate(`Array.from(document.querySelectorAll('[data-ui-vfx-picker] button')).find(b=>b.textContent===${JSON.stringify(text)}).click()`)
-  await click('停止预览')
-  await browser.wait(`document.querySelectorAll('.qxsim-stage [data-ui-vfx]').length === 0`)
-  await click('重播 / 重试')
-  await browser.wait(`document.querySelector('.qxsim-stage [data-ui-vfx]')?.style.display === ''`)
-  await browser.evaluate(`const s=Array.from(document.querySelectorAll('.qxsim-field')).find(f=>f.textContent.includes('动效层级')).querySelector('select');s.value='BelowAllControls';s.dispatchEvent(new Event('change',{bubbles:true}))`)
-  await browser.wait(`document.querySelector('.qxsim-stage [data-ui-vfx]')?.style.zIndex === '-1'`)
-  await click('选择素材')
-  await browser.wait(`Boolean(document.querySelector('[aria-label="搜索动效"]'))`)
-  const search = async value => {
-    await browser.evaluate(`(()=>{const input=document.querySelector('[aria-label="搜索动效"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}))})()`)
-    await browser.wait(`document.querySelectorAll('[data-ui-vfx-picker] button[title]').length === 1`)
-    await browser.evaluate(`document.querySelector('[data-ui-vfx-picker] button[title]').click()`)
-    await browser.wait(`!document.querySelector('[aria-label="搜索动效"]')`)
-  }
-  await search('10001002')
-  await browser.wait(`document.querySelector('[data-ui-vfx-status]')?.title.includes('10001002')`)
-  const failures = env.requests.filter(path => path.endsWith('10001002.webm')).length
-  await browser.evaluate(`window.previousEffect=document.querySelector('.qxsim-stage [data-ui-vfx]')`)
-  await click('重播 / 重试')
-  await browser.wait(`!previousEffect.isConnected && document.querySelector('[data-ui-vfx-status]')?.title.includes('10001002')`)
-  assert.ok(env.requests.filter(path => path.endsWith('10001002.webm')).length > failures)
-  await click('选择素材')
-  await search('10001001')
-  await browser.wait(`document.querySelector('.qxsim-stage [data-ui-vfx]')?.style.display === '' && !document.querySelector('[data-ui-vfx-status]').textContent`)
-  assert.equal(await browser.evaluate(`Boolean(document.querySelector('[data-selection-id="${id}"]'))`), true)
-  await browser.evaluate(`document.querySelector('[aria-label="Effect画布可见性"]').click()`)
-  await browser.wait(`document.querySelectorAll('.qxsim-stage [data-ui-vfx]').length === 0`)
-  await browser.evaluate(`document.querySelector('[aria-label="Effect画布可见性"]').click()`)
-  await browser.wait(`document.querySelector('.qxsim-stage [data-ui-vfx]')?.style.display === ''`)
-  assert.deepEqual(await browser.evaluate('vfxErrors'), [])
-
-  // The read-only preview uses a static PNG in editor mode. A live effect must
-  // disappear immediately on that transition, even when polling has stopped.
   await browser.navigate(app.url)
   await browser.wait(`document.getElementById('active-path').textContent === 'vfx.save.json' && !document.getElementById('play-start').disabled`)
   await browser.evaluate(`document.getElementById('mode-play').click();document.getElementById('play-start').click()`)
   await browser.wait(`document.querySelector('[data-ui-vfx]')?.style.display === ''`)
   assert.equal(await browser.evaluate(`(()=>{const c=document.getElementById('stage-canvas').getBoundingClientRect(),p=document.getElementById('stage-play').getBoundingClientRect();return Math.abs(c.width-(p.width-2))<1&&Math.abs(c.height-(p.height-2))<1})()`), true, 'canvas and effect viewport share the same content box')
+  // 编辑模式用静态 PNG：切回编辑器时正在播放的动效必须立即消失，即使轮询已停。
   await browser.evaluate(`document.getElementById('mode-editor').click()`)
   await browser.wait(`document.querySelectorAll('[data-ui-vfx]').length === 0`)
   await browser.evaluate(`document.getElementById('mode-play').click()`)
