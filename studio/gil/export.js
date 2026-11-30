@@ -6,8 +6,13 @@
 //   * 不能写：旋转（段 9 的 RectTransform 里没有旋转字段）、动画/图片素材等未建模字段。
 
 import { PLATFORMS } from '../constants.js'
+import { levelName, parseGil } from './container.js'
 import { parseControlGroups } from './ui.js'
 import { patchControls } from './rewrite.js'
+import { replaceSection } from './write.js'
+
+// 预览时工程名会被加上这个后缀；导出时要剥掉，否则会把「（只读预览）」写进存档。
+export const PREVIEW_SUFFIX = '（只读预览）'
 
 const EPSILON = 0.001
 const near = (a, b) => Math.abs(Number(a ?? 0) - Number(b ?? 0)) <= EPSILON
@@ -55,7 +60,7 @@ function geometryEdits(entry, node) {
 }
 
 // 对比原档与当前工程：返回该写回的字段改动 + 拒绝理由。
-export function collectGilEdits(gil, projectRoot) {
+export function collectGilEdits(gil, projectRoot, { projectName } = {}) {
   const base = parseControlGroups(gil)
   const current = indexProject(projectRoot)
   const baseGuids = base.entries.map((entry) => String(entry.guid)).filter((guid) => guid !== 'null')
@@ -63,6 +68,13 @@ export function collectGilEdits(gil, projectRoot) {
   const missing = baseGuids.filter((guid) => !current.has(guid))
   const edits = {}
   const unsupported = []
+  // 关卡名：预览时被加上「（只读预览）」，同名不算改动，用户改过才写回。
+  // 工程名可能有两处（存档名 save.name 与工程 meta.name），按调用方给的顺序取第一个「确实改过」的。
+  const originalLevel = levelName(gil)
+  const requested = [projectName].flat().filter((name) => typeof name === 'string' && name.trim())
+  const levelChanged = requested.length
+    ? requested.find((name) => name !== originalLevel && name !== `${originalLevel}${PREVIEW_SUFFIX}`) || ''
+    : ''
   for (const entry of base.entries) {
     const guid = String(entry.guid)
     const node = current.get(guid)
@@ -94,17 +106,20 @@ export function collectGilEdits(gil, projectRoot) {
     unsupported,
     added,
     missing,
-    changed: Object.keys(edits).length,
+    levelName: levelChanged || '',
+    changed: Object.keys(edits).length + (levelChanged ? 1 : 0),
     stats: { controls: base.count, unsupported: unsupported.length, added: added.length, missing: missing.length },
   }
 }
 
 // 有改动就产出新存档字节；没有改动返回 null（调用方可以据此说「没有可写回的改动」）。
-export function buildGilExport(gil, projectRoot) {
-  const result = collectGilEdits(gil, projectRoot)
+export function buildGilExport(gil, projectRoot, options = {}) {
+  const result = collectGilEdits(gil, projectRoot, options)
   if (result.unsupported.length || result.added.length || result.missing.length) {
     return { ...result, buffer: null, blocked: true }
   }
   if (!result.changed) return { ...result, buffer: null, blocked: false }
-  return { ...result, buffer: patchControls(gil, result.edits), blocked: false }
+  let buffer = patchControls(gil, result.edits)
+  if (result.levelName) buffer = replaceSection(parseGil(buffer), 2, Buffer.from(result.levelName, 'utf8'))
+  return { ...result, buffer, blocked: false }
 }

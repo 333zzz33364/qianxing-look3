@@ -377,6 +377,15 @@ test('export: preview placeholders (fallback name / empty text) are never writte
   assert.deepEqual([result.unsupported.length, result.added.length, result.missing.length], [0, 0, 0])
 })
 
+test('export: the level name is written only when the user changed it', () => {
+  const { gil, studio } = previewStudio()
+  const untouched = buildGilExport(gil, studio.get().root, { projectName: `${LEVEL_NAME}（只读预览）` })
+  assert.equal(untouched.changed, 0, '预览名带后缀，不算改动')
+  const renamed = buildGilExport(gil, studio.get().root, { projectName: '改过的关卡名' })
+  assert.equal(renamed.changed, 1)
+  assert.equal(levelName(parseGil(renamed.buffer)), '改过的关卡名')
+})
+
 test('export: rotation and control count changes are refused, not silently dropped', () => {
   // 旋转：段 9 的 RectTransform 里没有这个字段，只能拒绝。
   const { gil, studio } = previewStudio()

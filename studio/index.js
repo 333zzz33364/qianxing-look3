@@ -184,7 +184,7 @@ function defaultProject(assetType) {
 }
 
 const UNBOUND_WORKSPACE_NAME = '未绑定'
-const DEFAULT_SAVE_NAME = '未命名存档'
+export const DEFAULT_SAVE_NAME = '未命名存档'
 const DEFAULT_PROJECT_NAME = '未命名界面'
 
 

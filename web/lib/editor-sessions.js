@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { SimulatorController } from 'qxqy-studio/host/controller'
+import { DEFAULT_SAVE_NAME } from 'qxqy-studio'
 import { resolveWorkspaceFile, resolveWorkspaceOutput } from 'qxqy-studio/host/workspace'
 import { archivePathKey, remapArchivePath } from '../../studio/host/archive-management.js'
 import { readRenderSettings, writeRenderSettings } from '../../studio/host/render-settings.js'
@@ -76,7 +77,11 @@ export class EditorSessions {
         const sourceFile = String(state.meta?.sourceFile || '')
         if (!/\.gil$/i.test(sourceFile)) throw new Error('当前工程不是从 .gil 预览打开的，没有可写回的源文件')
         const original = resolveWorkspaceFile(this.workspace, sourceFile)
-        const result = buildGilExport(readGil(original), state.root)
+        // 关卡名只在「用户真的给工程改过名」时写回：预览会把文件名加「（只读预览）」塞进 meta.name，
+        // 那不是用户意图；存档名还是默认值时也不算改过。
+        const saveName = String(state.save?.name || '')
+        const projectName = saveName && saveName !== DEFAULT_SAVE_NAME ? saveName : ''
+        const result = buildGilExport(readGil(original), state.root, { projectName })
         if (result.blocked) {
           const reason = []
           if (result.unsupported.length) reason.push(`${result.unsupported.length} 个控件改了旋转等暂不支持的字段`)
