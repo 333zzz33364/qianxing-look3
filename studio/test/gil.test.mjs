@@ -1,4 +1,4 @@
-// 只读打开存档：容器校验、控件树、类型推断、文本框、脚本表。
+﻿// 只读打开存档：容器校验、控件树、类型推断、文本框、脚本表。
 // 全部用 studio/test/gil-fixture.js 现合成的存档，不读仓库外的样本。
 
 import test from 'node:test'
@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { buildGil, buildFullGil, LEVEL_NAME, TEMPLATE_NAME, ENTITY_NAME } from './gil-fixture.js'
 import { parseGil, summarize, readGil, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree, parseScene, summarizeScene, parseGraphs } from '../gil/index.js'
+import { gilToSeed } from '../gil/authoring.js'
+import { gilToArchive } from '../gil/archive.js'
 
 test('container: header, trailer and kind are validated before anything is decoded', () => {
   const bytes = buildGil()
@@ -176,4 +178,41 @@ test('describe: scene and graphs join the opening screen when asked', () => {
   assert.match(text, new RegExp(`箱子 <${TEMPLATE_NAME}> @\\(10\\.0, 20\\.0\\) 1 图`))
   assert.match(text, /节点图：1 张 · 节点 2/)
   assert.match(text, /#0 测试图 · 2 节点/)
+})
+
+test('authoring: the control tree converts into a look3 project seed with per-platform transforms', () => {
+  const result = describeGil(parseGil(buildFullGil()))
+  const seed = gilToSeed(result, { name: '只读预览', sourceFile: 'demo.gil' })
+  assert.equal(seed.meta.name, '只读预览')
+  assert.equal(seed.meta.assetType, 'server-control-template')
+  assert.equal(seed.root.kind, 'server-container')
+  const container = seed.root.children[0]
+  assert.equal(container.kind, 'container')
+  const depth = container.children[0].children
+  const icon = depth.find((node) => node.name === '图标')
+  assert.equal(icon.kind, 'image')
+  assert.deepEqual(icon.transformByPlatform.TOUCHSCREEN.size, { x: 120, y: 64 })
+  assert.deepEqual(icon.transformByPlatform.KEYBOARD.anchorMax, { x: 1, y: 1 })
+  assert.equal(icon.guid, 101)
+  assert.equal(icon.meta.gilType, '图片')
+  const label = depth.find((node) => node.name === '说明')
+  assert.equal(label.kind, 'textbox')
+  assert.equal(label.text, '第一行\n第二行')
+  assert.equal(label.fontSize, 24)
+  const builtin = depth.find((node) => node.name === '摇杆位')
+  assert.equal(builtin.kind, 'container')
+  assert.equal(builtin.meta.gilBuiltinId, 5)
+})
+
+test('authoring: the seed becomes an archive the editor can open read-only', () => {
+  const result = describeGil(parseGil(buildFullGil()))
+  const archive = gilToArchive(result, { name: '只读预览' })
+  assert.ok(archive.format.startsWith('qxqy-simulator-save'))
+  const root = archive.assets.server.root
+  assert.equal(root.kind, 'server-container')
+  assert.equal(root.children.length, 1)
+  assert.equal(root.children[0].kind, 'container')
+  assert.equal(root.children[0].children.length, 1)
+  assert.equal(root.children[0].children[0].kind, 'container')
+  assert.equal(root.children[0].children[0].children.map((node) => node.kind).join(','), 'image,textbox,container,container')
 })

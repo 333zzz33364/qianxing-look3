@@ -1,4 +1,4 @@
-// 只读打开一个千星存档（.gil / .gia / .gir / .gip / .gic），打印规模、界面控件树、场景与节点图。
+﻿// 只读打开一个千星存档（.gil / .gia / .gir / .gip / .gic），打印规模、界面控件树、场景与节点图。
 //
 // 用法：
 //   node scripts/gil-read.mjs <存档>                       # 规模 + 控件树
@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { readGilFile, formatGilReport } from '../studio/gil/index.js'
+import { gilToArchive } from '../studio/gil/archive.js'
 
 const args = process.argv.slice(2)
 const flags = new Set(args.filter((arg) => arg.startsWith('--')))
@@ -19,14 +20,14 @@ const valueOf = (name) => {
   const index = args.indexOf(`--${name}`)
   return index >= 0 && args[index + 1] && !args[index + 1].startsWith('--') ? args[index + 1] : null
 }
-const valueFlags = new Set(['--json', '--tree-limit', '--graph-limit', '--entity-limit', '--script-limit', '--type-table'])
+const valueFlags = new Set(['--json', '--authoring', '--tree-limit', '--graph-limit', '--entity-limit', '--script-limit', '--type-table'])
 const consumed = new Set()
 for (let index = 0; index < args.length; index += 1) {
   if (valueFlags.has(args[index]) && index + 1 < args.length) consumed.add(index + 1)
 }
 const file = args.find((arg, index) => !arg.startsWith('--') && !consumed.has(index))
 if (!file) {
-  console.error('用法：node scripts/gil-read.mjs <存档.gil> [--scripts] [--scene] [--graphs] [--json out.json] [--type-table 节点类型表.json]')
+  console.error('用法：node scripts/gil-read.mjs <存档.gil> [--scripts] [--scene] [--graphs] [--json out.json] [--authoring 预览存档.json] [--type-table 节点类型表.json]')
   process.exit(1)
 }
 
@@ -60,4 +61,19 @@ const jsonOut = valueOf('json')
 if (jsonOut) {
   writeFileSync(resolve(jsonOut), JSON.stringify(result, null, 1) + '\n', 'utf8')
   process.stdout.write(`→ ${resolve(jsonOut)}\n`)
+}
+
+// 只读预览：把界面控件组转成 look3 存档 JSON，编辑器里「打开存档」就能在 Look2 舞台上看（不写回 .gil）。
+const authoringOut = valueOf('authoring')
+if (authoringOut) {
+  const archive = gilToArchive(result, {
+    name: `${summaryName(file)}（只读预览）`,
+    sourceFile: resolve(file),
+  })
+  writeFileSync(resolve(authoringOut), JSON.stringify(archive, null, 2) + '\n', 'utf8')
+  process.stdout.write(`→ ${resolve(authoringOut)}（可在编辑器里作为存档打开，只读预览）\n`)
+}
+
+function summaryName(path) {
+  return String(path).split(/[\\/]/).pop().replace(/\.(gil|gia|gir|gip|gic)$/i, '')
 }

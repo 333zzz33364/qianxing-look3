@@ -147,3 +147,20 @@ Studio 全套96/96、Web全套2/2通过；原页面刷新接入后仍保留两�
 
 口径：`size` 取「第一个给了宽高的平台」，键盘平台常常只有锚点，不能把它的空尺寸当全屏拉伸；平台 0（键盘）是 proto 默认值、存档里不写该字段；文本框的 505 是 `Wrapper.String`，外面还包一层 501，直接解码会把 wrapper 头当正文；段 10 的图单元多包一层（`Unit.1 → {2 图名, 3 节点}`），把单元直接当消息读会一个节点都读不到。
 
+### 在 Look2 里只读预览
+
+`gil/authoring.js` 把段 9 的控件树翻成 look3 的工程种子，`gil/archive.js` 再用 `createStudio(seed)` 生成存档 JSON——编辑器「打开存档」就能在 Look2 舞台上看别人的界面，**不写回 .gil**：
+
+```
+node scripts/gil-read.mjs 存档解析/控件对照/1.gil --authoring 预览.json
+```
+
+映射与口径：
+
+- 工程根固定两层（`server-container` → `container`），界面控件挂在里面那层；`.gil` 的「客户端控件容器」映射成 `container`，不再嵌套 `server-container`。
+- 类型映射：文本框→`textbox`（带字号与文案，文案为空时用控件名占位）、图片→`image`、交互按钮/自定义按钮/交互关闭按钮/订阅奇匠按钮→`button`、界面动效→`animation`、全屏界面动效→`fullscreen`，其余（面板/弹窗/计分板/计时器/进度条/消息队列/状态区/道具展示/自定义形状…）统一 `container`。
+- 几何按四平台换算（`.gil` 平台 0/1/2/3 ↔ `KEYBOARD`/`TOUCHSCREEN`/`CONTROLLER_CONSOLE`/`CONTROLLER_MOBILE`）；没有变换的控件按根容器处理（锚点撑满），免得出一个 0 尺寸方块。
+- 原名、组件编号与内置 HUD 编号写进 `node.meta`（`gilType` / `gilComponents` / `gilBuiltinId`），方便回查；`.gil` 里的控件 GUID 一并带过去。
+- 只读：脚本不挂载、`scriptMappingIds` 为空、不生成导出。要真机可导入的资产仍走原有的 GIA 导出。
+
+
