@@ -2,7 +2,8 @@ import { Application, CanvasSource, ImageSource, Container, DOMAdapter, Graphics
 import { imageFillSpec, imageFillPolygon } from './image-fill.js'
 import { imageMaskSpec, isHardRectMask, paintMaskCanvas, maskedPaintScene } from './image-mask.js'
 import { maskRasterSize } from './image-mask-raster.js'
-import { scrollBarGeometry, visibleTextLines, intersectClipPolygons } from './scroll-geometry.js'
+import { scrollBarGeometry, visibleTextLines, intersectClipPolygons, rectClipPolygon } from './scroll-geometry.js'
+import { applyMatrix, hasPlaneArea, identityMatrix, invertMatrix } from '../ui/layout.js'
 import { loadBrowserImageAsset, subscribeImageRefresh } from '../assets/browser.js'
 import { sliceRegions, resolveImageType } from '../assets/image-stretch.js'
 import { imageAssetKey, imageSourceName } from '../assets/catalog.js'
@@ -23,6 +24,7 @@ const TRI_POINTS = [0, -0.5, 0.5, 0.5, -0.5, 0.5]
 const STAR4_POINTS = [0, -0.5, 0.12, -0.12, 0.5, 0, 0.12, 0.12, 0, 0.5, -0.12, 0.12, -0.5, 0, -0.12, -0.12]
 const STAR5_POINTS = [0, -0.5, 0.11, -0.15, 0.48, -0.15, 0.18, 0.07, 0.29, 0.41, 0, 0.2, -0.29, 0.41, -0.18, 0.07, -0.48, -0.15, -0.11, -0.15]
 const PAINT_KINDS = new Set(['image', 'textbox', 'textwindow', 'button', 'grid', 'keyhint'])
+const IDENTITY = identityMatrix()
 
 function argb(value, fallback = 0xffffffff) {
   const raw = Number(value == null ? fallback : value) >>> 0
@@ -41,7 +43,9 @@ function affine(item) {
   const raw = item?.matrix
   if (!raw || typeof raw !== 'object') return null
   const values = [raw.a, raw.b, raw.c, raw.d, raw.tx, raw.ty].map(Number)
-  return values.every(Number.isFinite) ? values : null
+  if (!values.every(Number.isFinite)) return null
+  const [a, b, c, d, tx, ty] = values
+  return { a, b, c, d, tx, ty }
 }
 
 function textAnchor(item) {
@@ -514,16 +518,26 @@ export class PixiPlayRenderer {
       root.y = this.canvasHeight - finite(item.bottom) - height / 2
       // rotationZ 按屏幕坐标取正（顺时针），与实机一致；Pixi 的 rotation 正值也是顺时针。
       root.rotation = finite(item.rotationZ) * Math.PI / 180
+      root.skew.set(0)
       root.scale.set(1)
       return
     }
-    const [a, b, c, d, tx, ty] = matrix
+    this.setPlaneMatrix(root, matrix, nested)
+  }
+
+  setPlaneMatrix(target, { a, b, c, d, tx, ty }, nested, sx = 1, sy = sx) {
     // Runtime matrices use bottom-left / Y-up coordinates. Pixi's local
     // and stage coordinates are Y-down, hence the signs on b/c and ty.
     // Nested nodes are already relative to a converted parent, so ty flips
     // about 0 rather than the canvas height.
-    this.scratch.set(a, -b, -c, d, tx, nested ? -ty : this.canvasHeight - ty)
-    root.setFromMatrix(this.scratch)
+    this.scratch.set(a * sx, -b * sx, -c * sy, d * sy, tx, nested ? -ty : this.canvasHeight - ty)
+    target.setFromMatrix(this.scratch)
+  }
+
+  positionImageMask(clip, matrix, width, height) {
+    const sx = clip instanceof Sprite ? width / clip.texture.orig.width : 1
+    const sy = clip instanceof Sprite ? height / clip.texture.orig.height : 1
+    this.setPlaneMatrix(clip, matrix, true, sx, sy)
   }
 
   updateNode(root, item, { nested = false } = {}) {
@@ -537,7 +551,12 @@ export class PixiPlayRenderer {
       // and recreating the same geometry after a size/color update.
       root.__visualKey = visualKey
     }
-    if (root.__visual) root.__visual.scale.set(item.pressed ? 0.98 : 1)
+    const projected = item.projectedMatrix
+    const pressedScale = item.pressed ? .98 : 1
+    if (root.__visual) {
+      if (projected || root.__projected) this.setPlaneMatrix(root.__visual, projected || IDENTITY, true, pressedScale)
+      else root.__visual.scale.set(pressedScale)
+    }
     const circle = root.__visual?.__circle
     if (circle) {
       const diameter = Math.max(width, height)
@@ -549,17 +568,26 @@ export class PixiPlayRenderer {
       circle.alpha = color.alpha
       circle.visible = width > 0 && height > 0
     }
-    this.applyMatrix(root, item, nested)
+    // Keep the hierarchy, but transform only this face. A singular projected
+    // parent must not flatten (or hide) a child that turns back toward us.
+    if (projected) this.setPlaneMatrix(root, IDENTITY, nested)
+    else this.applyMatrix(root, item, nested)
     this.updateImageMask(root, item, width, height)
+    root.__projected = !!projected
   }
 
   updateImageMask(root, item, width, height) {
     const spec = item.kind === 'image' ? imageMaskSpec({ ...item, sourceWidth: width, sourceHeight: height },
-      { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, { contour: this.contourMask }) : null
+      IDENTITY, { contour: this.contourMask }) : null
+    const projected = item.projectedMatrix
     const hard = spec !== null && isHardRectMask(spec)
-    const empty = !(width > 0 && height > 0) || (hard && spec.reverseMaskArea)
+    const empty = !(width > 0 && height > 0) || (projected != null && !hasPlaneArea(projected)) || (hard && spec.reverseMaskArea)
     const key = spec ? JSON.stringify([spec, empty]) : ''
-    if (root.__maskKey === key) return
+    if (root.__maskKey === key) {
+      const mask = root.__imageMask
+      if ((projected || root.__projected) && mask) this.positionImageMask(mask, projected || IDENTITY, width, height)
+      return
+    }
     root.__maskKey = key
     if (!root.__imageContent && spec) {
       const content = new Container()
@@ -582,8 +610,7 @@ export class PixiPlayRenderer {
         && previous.texture.source.resource.width === textureWidth && previous.texture.source.resource.height === textureHeight) {
       paintMaskCanvas(previous.texture.source.resource, spec, asset, (w, h) => DOMAdapter.get().createCanvas(w, h))
       previous.texture.source.update()
-      previous.width = width
-      previous.height = height
+      this.positionImageMask(previous, projected || IDENTITY, width, height)
       return
     }
     content.mask = null
@@ -595,12 +622,11 @@ export class PixiPlayRenderer {
       const canvas = DOMAdapter.get().createCanvas(textureWidth, textureHeight)
       paintMaskCanvas(canvas, spec, asset, (w, h) => DOMAdapter.get().createCanvas(w, h))
       clip = new Sprite({ texture: new Texture({ source: new CanvasSource({ resource: canvas }) }), anchor: 0.5 })
-      clip.width = width
-      clip.height = height
     } else {
       clip = new Graphics().rect(-width / 2, -height / 2, width, height).fill(0xffffff)
     }
     clip.eventMode = 'none'
+    this.positionImageMask(clip, projected || IDENTITY, width, height)
     content.addChild(clip)
     // The texture already contains bounded reversed coverage when requested;
     // Pixi's inverse flag would also reveal pixels outside its bounds.
@@ -652,10 +678,10 @@ export class PixiPlayRenderer {
     const parent = this.nodes.get(item?.parent)?.__sceneItem
     let polygons = item?.clipPolygons || []
     if (!root.__flat && item?.clipToParent && parent) {
-      const w = parent.sourceWidth / 2, h = parent.sourceHeight / 2
-      polygons = [[[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => ({ x, y }))]
+      polygons = [rectClipPolygon(parent.sourceWidth, parent.sourceHeight, parent.projectedMatrix)]
     }
-    const key = JSON.stringify([polygons, item?.matrix])
+    const carrier = item?.projectedMatrix ? IDENTITY : affine(item)
+    const key = JSON.stringify([polygons, polygons.length ? carrier : null])
     if (root.__clipKey === key) return
     root.__clipKey = key
     root.mask = null
@@ -663,10 +689,9 @@ export class PixiPlayRenderer {
     root.__viewportClip = null
     root.visible = true
     if (!polygons.length) return
-    const values = affine(item)
-    if (!values || Math.abs(values[0] * values[3] - values[1] * values[2]) < 1e-8) { root.visible = false; return }
-    const matrix = new Matrix(...values).invert()
-    const points = intersectClipPolygons(polygons).flatMap(point => { const p = matrix.apply(point); return [p.x, -p.y] })
+    const inverse = carrier && invertMatrix(carrier)
+    if (!inverse) { root.visible = false; return }
+    const points = intersectClipPolygons(polygons).flatMap(point => { const p = applyMatrix(inverse, point.x, point.y); return [p.x, -p.y] })
     if (points.length < 6 || !points.every(Number.isFinite)) { root.visible = false; return }
     const clip = new Graphics().poly(points).fill({ color: 0xffffff, alpha: 1 })
     root.addChild(clip)
