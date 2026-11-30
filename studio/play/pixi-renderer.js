@@ -1,6 +1,7 @@
 import { Application, CanvasSource, ImageSource, Container, DOMAdapter, Graphics, Matrix, Mesh, MeshGeometry, Sprite, Text, TextStyle, Texture } from 'pixi.js'
 import { imageFillSpec, imageFillPolygon } from './image-fill.js'
-import { imageMaskSpec, imageMaskCoverage, paintMaskCanvas, maskedPaintScene } from './image-mask.js'
+import { imageMaskSpec, isHardRectMask, paintMaskCanvas, maskedPaintScene } from './image-mask.js'
+import { maskRasterSize } from './image-mask-raster.js'
 import { scrollBarGeometry, visibleTextLines, intersectClipPolygons } from './scroll-geometry.js'
 import { loadBrowserImageAsset, subscribeImageRefresh } from '../assets/browser.js'
 import { sliceRegions, resolveImageType } from '../assets/image-stretch.js'
@@ -336,12 +337,14 @@ export class PixiPlayRenderer {
       // Renderer-owned GPU source; never destroy another renderer's texture
       // through Pixi's global Texture.from(resource) cache.
       entry.texture = new Texture({ source: new ImageSource({ resource: image }) })
+      entry.image = image
       entry.meta = meta
       entry.error = error
       for (const root of this.nodes.values()) {
         const item = root.__sceneItem
         if (item?.kind !== 'image' || imageAssetKey(item.imageId, item.imageSource) !== key) continue
         root.__visualKey = ''
+        root.__maskKey = null
         this.updateNode(root, item, { nested: !root.__flat && item.parent != null })
       }
       this.app?.render()
@@ -550,17 +553,12 @@ export class PixiPlayRenderer {
     this.updateImageMask(root, item, width, height)
   }
 
-  updateImageMask(root, item, width, height, placed = false) {
-    const spec = item.kind === 'image' ? imageMaskSpec({ ...item, sourceWidth: width, sourceHeight: height }, { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, {
-      contour: this.contourMask,
-      imageKey: imageAssetKey(item.imageId, item.imageSource),
-    }) : null
-    // Reverse masks cover the viewport. Parent assignment/updates must finish
-    // before the root's global matrix can be used to rasterize their cutout.
-    if (spec?.reverse && !placed) return
-    const global = spec?.reverse ? root.getGlobalTransform(new Matrix()) : null
-    const key = spec ? JSON.stringify([spec, global && [global.a, global.b, global.c, global.d, global.tx, global.ty],
-      spec.reverse && this.canvasWidth, spec.reverse && this.canvasHeight]) : ''
+  updateImageMask(root, item, width, height) {
+    const spec = item.kind === 'image' ? imageMaskSpec({ ...item, sourceWidth: width, sourceHeight: height },
+      { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, { contour: this.contourMask }) : null
+    const hard = spec !== null && isHardRectMask(spec)
+    const empty = !(width > 0 && height > 0) || (hard && spec.reverseMaskArea)
+    const key = spec ? JSON.stringify([spec, empty]) : ''
     if (root.__maskKey === key) return
     root.__maskKey = key
     if (!root.__imageContent && spec) {
@@ -573,113 +571,41 @@ export class PixiPlayRenderer {
     }
     const content = root.__imageContent
     if (!content) return
-    const determinant = global ? global.a * global.d - global.b * global.c : 1
-    content.visible = !spec || ((spec.reverse || (width > 0 && height > 0)) && Math.abs(determinant) > 1e-8)
-    const soft = spec && (spec.reverse || spec.fill || spec.featherX > 0 || spec.featherY > 0)
-    // Contour masks must be rasterised so the source texture alpha can be applied.
-    const contour = Boolean(spec?.contour && spec.imageKey && !spec.reverse)
-    const raster = Boolean(soft) || contour
-    const maskWidth = spec?.reverse ? this.canvasWidth : width
-    const maskHeight = spec?.reverse ? this.canvasHeight : height
-    const textureWidth = Math.min(2048, Math.max(1, Math.ceil(maskWidth)))
-    const textureHeight = Math.min(2048, Math.max(1, Math.ceil(maskHeight)))
+    content.visible = !spec || !empty
+    const rasterSize = spec && !empty && !hard ? maskRasterSize(spec) : null
+    const textureWidth = rasterSize?.width, textureHeight = rasterSize?.height
+    const asset = spec?.primitive === 'sprite' ? this.imageTexture(item.imageId, item.imageSource) : null
     const previous = root.__imageMask
     // Width-only Tween updates reuse a bounded texture rather than creating a
     // GPU resource every frame. Viewport clipping stays on the outer root.
-    if (raster && content.visible && previous instanceof Sprite
-        && previous.__viewportMask === Boolean(spec.reverse)
+    if (rasterSize && previous instanceof Sprite
         && previous.texture.source.resource.width === textureWidth && previous.texture.source.resource.height === textureHeight) {
-      if (spec.reverse) this.paintViewportMask(previous.texture.source.resource, spec, global)
-      else if (contour) this.paintContourMask(previous.texture.source.resource, spec)
-      else paintMaskCanvas(previous.texture.source.resource, spec)
+      paintMaskCanvas(previous.texture.source.resource, spec, asset, (w, h) => DOMAdapter.get().createCanvas(w, h))
       previous.texture.source.update()
-      previous.width = maskWidth
-      previous.height = maskHeight
+      previous.width = width
+      previous.height = height
       return
     }
     content.mask = null
     previous?.destroy({ context: true, texture: true, textureSource: true })
     root.__imageMask = null
-    if (!spec || !content.visible) return
+    if (!spec || empty) return
     let clip
-    if (raster) {
+    if (rasterSize) {
       const canvas = DOMAdapter.get().createCanvas(textureWidth, textureHeight)
-      if (spec.reverse) this.paintViewportMask(canvas, spec, global)
-      else if (contour) this.paintContourMask(canvas, spec)
-      else paintMaskCanvas(canvas, spec)
-      clip = new Sprite({ texture: new Texture({ source: new CanvasSource({ resource: canvas }) }), anchor: spec.reverse ? 0 : 0.5 })
-      clip.width = maskWidth
-      clip.height = maskHeight
-      clip.__viewportMask = Boolean(spec.reverse)
+      paintMaskCanvas(canvas, spec, asset, (w, h) => DOMAdapter.get().createCanvas(w, h))
+      clip = new Sprite({ texture: new Texture({ source: new CanvasSource({ resource: canvas }) }), anchor: 0.5 })
+      clip.width = width
+      clip.height = height
     } else {
       clip = new Graphics().rect(-width / 2, -height / 2, width, height).fill(0xffffff)
     }
     clip.eventMode = 'none'
-    ;(spec.reverse ? this.app.stage : content).addChild(clip)
+    content.addChild(clip)
+    // The texture already contains bounded reversed coverage when requested;
+    // Pixi's inverse flag would also reveal pixels outside its bounds.
     content.setMask({ mask: clip, channel: 'alpha' })
     root.__imageMask = clip
-  }
-
-  paintViewportMask(canvas, spec, global) {
-    const inverse = global.clone().invert()
-    const context = canvas.getContext('2d')
-    const image = context.createImageData(canvas.width, canvas.height)
-    for (let y = 0; y < canvas.height; y++) {
-      const py = (y + 0.5) * this.canvasHeight / canvas.height
-      for (let x = 0; x < canvas.width; x++) {
-        const px = (x + 0.5) * this.canvasWidth / canvas.width
-        const localX = inverse.a * px + inverse.c * py + inverse.tx
-        const localY = inverse.b * px + inverse.d * py + inverse.ty
-        const index = (y * canvas.width + x) * 4
-        image.data[index] = image.data[index + 1] = image.data[index + 2] = 255
-        image.data[index + 3] = Math.round(255 * imageMaskCoverage(localX, -localY, spec))
-      }
-    }
-    context.putImageData(image, 0, 0)
-  }
-
-  paintContourMask(canvas, spec) {
-    paintMaskCanvas(canvas, spec)
-    const source = this.imageTextures.get(spec.imageKey)?.texture?.source?.resource
-    if (!source) return
-    const context = canvas.getContext('2d')
-    const mask = context.getImageData(0, 0, canvas.width, canvas.height)
-    const scratch = DOMAdapter.get().createCanvas(canvas.width, canvas.height)
-    const scratchContext = scratch.getContext('2d')
-    scratchContext.drawImage(source, 0, 0, canvas.width, canvas.height)
-    const alpha = scratchContext.getImageData(0, 0, canvas.width, canvas.height).data
-    for (let i = 3; i < mask.data.length; i += 4) mask.data[i] = Math.round(mask.data[i] * alpha[i] / 255)
-    context.putImageData(mask, 0, 0)
-  }
-
-  refreshReverseMasks(candidates = null) {
-    for (const root of candidates || this.nodes.values()) {
-      const item = root.__sceneItem
-      if (item?.kind !== 'image' || !item.reverseMaskArea || !item.enableMask) continue
-      this.updateImageMask(root, item, Math.max(0, finite(item.sourceWidth, finite(item.width))),
-        Math.max(0, finite(item.sourceHeight, finite(item.height))), true)
-    }
-  }
-
-  // A reverse mask covers the viewport, so only a changed node's own subtree can
-  // shift it. Scanning every node would inspect static artwork the delta never
-  // touched, which the incremental scene contract forbids.
-  reverseMaskCandidates(list) {
-    const seen = new Set()
-    const candidates = new Set()
-    const visit = (item) => {
-      if (!item || item.id == null || seen.has(item.id)) return
-      seen.add(item.id)
-      const root = this.nodes.get(item.id)
-      if (!root || root.destroyed) return
-      candidates.add(root)
-      for (const child of root.children) {
-        if (child.__runtimeId != null) visit(child.__sceneItem)
-      }
-      for (const child of this.clipChildren?.get(item.id) || []) candidates.add(child)
-    }
-    for (const item of list || []) visit(item)
-    return candidates
   }
 
   attachNode(root, item) {
@@ -801,7 +727,6 @@ export class PixiPlayRenderer {
       for (const child of this.clipChildren?.get(item.id) || []) clips.add(child)
     }
     for (const root of clips) if (!root.destroyed) this.updateViewportClip(root)
-    this.refreshReverseMasks(this.reverseMaskCandidates(list))
     this.pruneImageTextures()
     this.app.render()
     this.pruneTextKeys()
@@ -834,7 +759,6 @@ export class PixiPlayRenderer {
       if (visible.has(id)) continue
       this.removeNode(id)
     }
-    this.refreshReverseMasks()
     this.pruneImageTextures()
     this.app.render()
     this.pruneTextKeys()

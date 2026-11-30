@@ -1,10 +1,11 @@
 import { createRequire } from 'node:module'
 import { clipImageFill, imageFillSpec } from './play/image-fill.js'
-import { imageMaskSpec, imageMaskCoverage, groupMaskedPaint } from './play/image-mask.js'
+import { imageMaskSpec, createMaskSampler, groupMaskedPaint, isHardRectMask } from './play/image-mask.js'
 import { applyMatrix, invertMatrix } from './ui/layout.js'
 import { tintedImage } from './assets/raster.js'
 import { rasterizeSlices, resolveImageType } from './assets/image-stretch.js'
 import { imageAssetKey } from './assets/catalog.js'
+import { drawPrimitiveShape } from './assets/primitives.js'
 import { scrollBarGeometry } from './play/scroll-geometry.js'
 import { localFontStack } from './host/local-font.js'
 import { textLayout } from './play/text-layout.js'
@@ -13,9 +14,6 @@ import { drawKeyHint } from './play/key-hint-paint.js'
 
 const require = createRequire(import.meta.url)
 
-const TRI_POINTS = [0, -0.5, 0.5, 0.5, -0.5, 0.5]
-const STAR4_POINTS = [0, -0.5, 0.12, -0.12, 0.5, 0, 0.12, 0.12, 0, 0.5, -0.12, 0.12, -0.5, 0, -0.12, -0.12]
-const STAR5_POINTS = [0, -0.5, 0.11, -0.15, 0.48, -0.15, 0.18, 0.07, 0.29, 0.41, 0, 0.2, -0.29, 0.41, -0.18, 0.07, -0.48, -0.15, -0.11, -0.15]
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const SCENE_PAINT_KINDS = new Set(['image', 'textbox', 'textwindow', 'button', 'grid', 'keyhint'])
 const KIND_LABEL = {
@@ -79,26 +77,6 @@ function toPng(canvas) {
     throw new Error('Host screenshot renderer did not produce a PNG')
   }
   return png
-}
-
-function templatePoints(kind) {
-  if (kind === 'triangle') return TRI_POINTS
-  if (kind === 'fourstar') return STAR4_POINTS
-  return STAR5_POINTS
-}
-
-function fillPoly(ctx, kind, width, height, color) {
-  const template = templatePoints(kind)
-  ctx.beginPath()
-  for (let i = 0; i < template.length; i += 2) {
-    const x = template[i] * width
-    const y = template[i + 1] * height
-    if (i === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  }
-  ctx.closePath()
-  ctx.fillStyle = cssColor(color)
-  ctx.fill()
 }
 
 function applyItemTransform(ctx, item, canvasHeight) {
@@ -237,15 +215,13 @@ function drawPrimitive(ctx, item, width, height, assets) {
     return
   }
   if (item.primitive === 'ring') {
-    ctx.beginPath()
-    ctx.ellipse(0, 0, Math.max(1, width / 2 - 3.5), Math.max(1, height / 2 - 3.5), 0, 0, Math.PI * 2)
-    ctx.strokeStyle = cssColor(color)
-    ctx.lineWidth = 7
-    ctx.stroke()
+    ctx.fillStyle = cssColor(color)
+    drawPrimitiveShape(ctx, 'ring', width, height)
     return
   }
   if (item.primitive === 'triangle' || item.primitive === 'fourstar' || item.primitive === 'fivestar') {
-    fillPoly(ctx, item.primitive, width, height, color)
+    ctx.fillStyle = cssColor(color)
+    drawPrimitiveShape(ctx, item.primitive, width, height)
     return
   }
   ctx.fillStyle = cssColor(color)
@@ -397,40 +373,8 @@ export function renderScenePng(scene, canvasWidth, canvasHeight, options = {}) {
   return renderPaintPng(flattenScenePaint(scene, options), canvasWidth, canvasHeight, options)
 }
 
-// Contour masks multiply the rectangle coverage by the source texture alpha, so
-// the mask group needs the owning image's pixels in mask-local coordinates.
-function samplingCanvas(assets, imageKey) {
-  const image = assets?.images?.get(imageKey)
-  if (!image) return null
-  const cached = assets.alphaCache?.get(imageKey)
-  if (cached) return cached
-  const width = Math.max(1, image.naturalWidth || image.width || 0)
-  const height = Math.max(1, image.naturalHeight || image.height || 0)
-  const canvas = loadCanvas().createCanvas(width, height)
-  const ctx = canvas.getContext('2d')
-  ctx.drawImage(image, 0, 0, width, height)
-  let data = null
-  try { data = ctx.getImageData(0, 0, width, height).data }
-  catch { data = null }
-  const entry = data ? { width, height, data } : null
-  if (!assets.alphaCache) assets.alphaCache = new Map()
-  assets.alphaCache.set(imageKey, entry)
-  return entry
-}
-
-function contourAlpha(assets, mask, localX, localY) {
-  if (!mask.imageKey || !(mask.width > 0 && mask.height > 0)) return 255
-  const sampled = samplingCanvas(assets, mask.imageKey)
-  if (!sampled) return 255
-  const u = Math.min(0.999999, Math.max(0, localX / mask.width + 0.5))
-  const v = Math.min(0.999999, Math.max(0, 0.5 - localY / mask.height))
-  const x = Math.floor(u * sampled.width), y = Math.floor(v * sampled.height)
-  return sampled.data[(y * sampled.width + x) * 4 + 3]
-}
-
 function maskPixelBounds(mask, target, size) {
-  if (mask.reverse) return { x: target.x, y: target.y, width: target.canvas.width, height: target.canvas.height }
-  if (!(mask.width > 0 && mask.height > 0) || !invertMatrix(mask.matrix)) return null
+  if (!(mask.width > 0 && mask.height > 0)) return null
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
     const p = applyMatrix(mask.matrix, x * mask.width / 2, y * mask.height / 2)
     return { x: p.x * size.pixelRatio, y: (size.height - p.y) * size.pixelRatio }
@@ -442,13 +386,15 @@ function maskPixelBounds(mask, target, size) {
   return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null
 }
 
-function compositeMaskedGroup(target, layer, mask, size, assets) {
+function compositeMaskedGroup(target, layer, mask, inverse, size, assets) {
   const width = layer.canvas.width, height = layer.canvas.height
   const src = layer.ctx.getImageData(0, 0, width, height).data
   const dx = layer.x - target.x, dy = layer.y - target.y
   const image = target.ctx.getImageData(dx, dy, width, height)
   const dst = image.data
-  const inverse = invertMatrix(mask.matrix)
+  const key = imageAssetKey(mask.imageId, mask.imageSource)
+  const sample = createMaskSampler(mask, loadCanvas().createCanvas,
+    { image: assets.images?.get(key), meta: assets.imageMetadata?.get(key) })
   // One inverse per group and one bounded readback/composite, not per item/pixel.
   for (let y = 0; y < height; y++) {
     const worldY = size.height - (layer.y + y + 0.5) / size.pixelRatio
@@ -456,10 +402,9 @@ function compositeMaskedGroup(target, layer, mask, size, assets) {
       const i = (y * width + x) * 4
       if (!src[i + 3]) continue
       const worldX = (layer.x + x + 0.5) / size.pixelRatio
-      const localX = inverse ? inverse.a * worldX + inverse.c * worldY + inverse.tx : 0
-      const localY = inverse ? inverse.b * worldX + inverse.d * worldY + inverse.ty : 0
-      let coverage = inverse ? imageMaskCoverage(localX, localY, mask) : mask.reverse ? 1 : 0
-      if (coverage && mask.contour) coverage *= contourAlpha(assets, mask, localX, localY) / 255
+      const localX = inverse.a * worldX + inverse.c * worldY + inverse.tx
+      const localY = inverse.b * worldX + inverse.d * worldY + inverse.ty
+      const coverage = sample(localX, localY)
       const sa = Math.round(src[i + 3] * coverage) / 255
       if (!sa) continue
       const da = dst[i + 3] / 255, outA = sa + da * (1 - sa)
@@ -478,14 +423,17 @@ function compositeMaskedGroup(target, layer, mask, size, assets) {
 function drawPaintGroups(target, entries, size, assets, drawItem = drawPaintItem) {
   for (const entry of entries) {
     if (entry.item) { drawItem(target.ctx, entry.item, size.height, assets); continue }
-    const bounds = maskPixelBounds(entry.mask, target, size)
-    if (!bounds) continue // Enabled empty/singular mask means empty coverage.
+    const { mask } = entry
+    if (mask.reverseMaskArea && isHardRectMask(mask)) continue
+    const inverse = invertMatrix(mask.matrix)
+    const bounds = inverse && maskPixelBounds(mask, target, size)
+    if (!bounds) continue // Both directions clip to the projected mask rectangle.
     const canvas = loadCanvas().createCanvas(bounds.width, bounds.height)
     const ctx = canvas.getContext('2d')
     ctx.setTransform(size.pixelRatio, 0, 0, size.pixelRatio, -bounds.x, -bounds.y)
     const layer = { canvas, ctx, x: bounds.x, y: bounds.y }
     drawPaintGroups(layer, entry.children, size, assets, drawItem)
-    compositeMaskedGroup(target, layer, entry.mask, size, assets)
+    compositeMaskedGroup(target, layer, mask, inverse, size, assets)
   }
 }
 

@@ -40,6 +40,35 @@ export const maskAlphas = {
   zeroWidth: [0, 0, 0, 0, 0], zeroHeight: [0, 0, 0, 0, 0], grid: [0, 0, 255, 255, 0],
 }
 
+// Independent probes: outside the rectangle, rectangle corner, center, ring
+// band, triangle base corner, star's top point and the ring's inner boundary.
+export const contourSamples = [[60, 80], [76, 36], [120, 80], [165, 80], [80, 120], [120, 36], [158, 80]]
+export const contourAlphas = {
+  rect: [0, 255, 255, 255, 255, 255, 255],
+  circle: [0, 0, 255, 255, 0, 255, 255],
+  triangle: [0, 0, 255, 0, 255, 255, 0],
+  fourstar: [0, 0, 255, 255, 0, 255, 255],
+  fivestar: [0, 0, 255, 0, 0, 255, 0],
+  ring: [0, 0, 0, 255, 0, 255, 0],
+}
+export function contourScene(primitive, extra = {}) {
+  const imageId = 100001 + ['rect', 'circle', 'triangle', 'fourstar', 'fivestar', 'ring'].indexOf(primitive)
+  return scene([root(), mask('mask', 'root', { primitive, imageId, sourceWidth: 100, sourceHeight: 100, enableSoftEdge: false, ...extra }),
+    image('red', 'mask', { sourceHeight: 140 })])
+}
+
+// The 96×96 ring is centered at (120, 80). The 40×30 mask is 80 units
+// away, so their bounds are disjoint even when both are rotated.
+export function disjointReverseMaskScene(angle) {
+  const radians = angle * Math.PI / 180, a = Math.cos(radians), b = Math.sin(radians)
+  return scene([
+    root(),
+    mask('mask', 'root', { sourceWidth: 40, sourceHeight: 30, reverseMaskArea: true,
+      matrix: { a, b, c: -b, d: a, tx: 80, ty: 0 } }),
+    image('ring', 'mask', { primitive: 'ring', imageId: 100006, sourceWidth: 96, sourceHeight: 96, matrix: matrix(-80 * a, 80 * b) }),
+  ])
+}
+
 export function editorMaskProject({ nested = false } = {}) {
   const project = createDefaultProject()
   const image = (id, width, height, extra = {}) => createNode('image', {

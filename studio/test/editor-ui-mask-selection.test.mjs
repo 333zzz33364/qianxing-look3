@@ -9,6 +9,8 @@ function createHarness() {
     Fragment: Symbol('Fragment'),
     createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity).filter(value => value !== null && value !== undefined && value !== false) }),
     useMemo(factory) { return factory() },
+    useState(initial) { return [typeof initial === 'function' ? initial() : initial, () => {}] },
+    useEffect() {},
   }
 }
 function collect(tree, predicate, found = []) {
@@ -19,8 +21,8 @@ function collect(tree, predicate, found = []) {
 }
 const identity = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }
 const maskOf = (id, extra = {}) => ({
-  id, matrix: identity, width: 100, height: 50, featherX: 0, featherY: 0,
-  composition: 'single', reverse: false, fill: null, ...extra,
+  id, matrix: identity, width: 100, height: 50, featherX: 0, featherY: 0, primitive: 'rect',
+  reverseMaskArea: false, reverse: false, fill: null, ...extra,
 })
 const boxOf = (id, masks = []) => ({ id, kind: 'image', masks })
 const groupsOf = tree => collect({ children: tree.flat(Infinity) }, node => node.type?.name === 'MaskGroup')
@@ -109,6 +111,24 @@ test('zero-sized masks are not composited', () => {
     renderControl: item => ({ type: 'control', props: {}, children: [item.id] }),
   })
   assert.equal(renderGroup(groupsOf(tree)[0]), null)
+})
+
+test('a hard reversed rectangle hides the group while a feathered one rasterises its complement', () => {
+  const React = createHarness()
+  const MaskedControls = createMaskedControls(React)
+  const render = mask => MaskedControls({
+    boxes: [boxOf('a', [mask])], canvasWidth: 200, canvasHeight: 100,
+    renderControl: item => ({ type: 'control', props: {}, children: [item.id] }),
+  })
+  // 硬边矩形反转在矩形内整块补成透明，等于不显示后代；纹理已含反向覆盖率。
+  assert.equal(renderGroup(groupsOf(render(maskOf('m1', { reverseMaskArea: true })))[0]), null)
+  const restore = withDocument()
+  try {
+    const group = renderGroup(groupsOf(render(maskOf('m2', { reverseMaskArea: true, featherX: 8, featherY: 8 })))[0])
+    const svg = decodeURIComponent(group.props.style.maskImage.replace(/^url\("data:image\/svg\+xml,/, '').replace(/"\)$/, ''))
+    assert.match(svg, /<image width="100" height="50" preserveAspectRatio="none" href="data:image\/png;base64,/)
+    assert.doesNotMatch(svg, /mask-type:luminance/, 'the complement is baked into the raster, not an SVG mask')
+  } finally { restore() }
 })
 
 test('editor keeps the selection layer separate from masked control bodies', () => {

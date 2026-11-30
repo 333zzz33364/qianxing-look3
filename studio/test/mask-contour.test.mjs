@@ -109,27 +109,20 @@ async function alphaAt(png, x, yFromTop) {
   return ctx.getImageData(x, yFromTop, 1, 1).data[3]
 }
 
-test('pixi contour masks multiply the source texture alpha into the mask canvas', t => {
-  const previous = DOMAdapter.get()
-  DOMAdapter.set({ ...previous, createCanvas })
-  t.after(() => DOMAdapter.set(previous))
-  const key = imageAssetKey(100001)
-  const renderer = Object.create(PixiPlayRenderer.prototype)
-  renderer.imageTextures = new Map([[key, { texture: { source: { resource: halfTransparentTexture() } } }]])
-  const spec = imageMaskSpec(
-    { kind: 'image', enableMask: true, width: 8, height: 8 },
-    { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
-    { contour: true, imageKey: key },
-  )
-  const geometryCanvas = createCanvas(8, 8)
-  const contourCanvas = createCanvas(8, 8)
-  paintMaskCanvas(geometryCanvas, { ...spec, contour: false, imageKey: '' })
-  renderer.paintContourMask(contourCanvas, spec)
-  const geometry = geometryCanvas.getContext('2d').getImageData(0, 0, 8, 8).data
-  const contour = contourCanvas.getContext('2d').getImageData(0, 0, 8, 8).data
+test('contour masks rasterise the source texture alpha instead of the rectangle', () => {
+  const identity = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }
+  const spec = imageMaskSpec({ kind: 'image', enableMask: true, width: 4, height: 4 }, identity, { contour: true })
+  assert.equal(spec.primitive, 'sprite', 'contour mode asks for a sprite-derived shape')
+  const asset = { image: halfTransparentTexture(), meta: null }
+  const geometryCanvas = createCanvas(4, 4)
+  const contourCanvas = createCanvas(4, 4)
+  paintMaskCanvas(geometryCanvas, { ...spec, primitive: 'rect' }, null, createCanvas)
+  paintMaskCanvas(contourCanvas, spec, asset, createCanvas)
+  const geometry = geometryCanvas.getContext('2d').getImageData(0, 0, 4, 4).data
+  const contour = contourCanvas.getContext('2d').getImageData(0, 0, 4, 4).data
   assert.equal(geometry[3], 255, 'geometry coverage stays opaque over the transparent half')
-  assert.equal(contour[3], 0, 'contour coverage follows the transparent texture half')
-  assert.equal(contour[(4 * 8 + 6) * 4 + 3], 255, 'contour keeps the opaque texture half')
+  assert.ok(contour[3] < 64, 'contour coverage follows the transparent texture half')
+  assert.ok(contour[(2 * 4 + 3) * 4 + 3] > 192, 'contour keeps the opaque texture half')
 })
 
 test('scene PNG honours the contour mode by sampling the mask image alpha', async t => {

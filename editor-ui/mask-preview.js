@@ -1,5 +1,7 @@
-import { groupMaskedPaint, paintMaskCanvas } from '../studio/play/image-mask.js'
+import { groupMaskedPaint, isHardRectMask, paintMaskCanvas } from '../studio/play/image-mask.js'
 import { invertMatrix } from '../studio/ui/layout.js'
+import { loadBrowserImageAsset, subscribeImageRefresh } from '../studio/assets/browser.js'
+import { imageAssetKey } from '../studio/assets/catalog.js'
 
 // Groups stay in stage coordinates, so existing DOM controls retain their full
 // world transforms. The mask image alone maps local image coordinates to stage.
@@ -8,18 +10,31 @@ export function createMaskedControls(React) {
   const e = React.createElement
   function MaskGroup({ mask, canvasWidth, canvasHeight, children }) {
     const { width, height, featherX, featherY, matrix: m } = mask
+    const key = imageAssetKey(mask.imageId, mask.imageSource)
+    const [loaded, setLoaded] = React.useState(null)
+    const [revision, setRevision] = React.useState(0)
+    React.useEffect(() => subscribeImageRefresh(changed => { if (changed === key) setRevision(v => v + 1) }), [key])
+    React.useEffect(() => {
+      let active = true
+      setLoaded(null)
+      if (mask.primitive === 'sprite') loadBrowserImageAsset(mask.imageId, mask.imageSource).then(
+        asset => { if (active) setLoaded({ key, revision, asset }) },
+        () => { /* The image preview reports the load failure; coverage stays empty. */ })
+      return () => { active = false }
+    }, [key, revision, mask.primitive])
+    const asset = loaded?.key === key && loaded.revision === revision ? loaded.asset : null
+    const hard = isHardRectMask(mask)
+    const empty = !(width > 0 && height > 0) || !invertMatrix(m) || (hard && mask.reverseMaskArea)
     const raster = React.useMemo(() => {
-      if (!(width > 0 && height > 0) || !(featherX > 0 || featherY > 0)) return ''
+      if (empty || hard) return ''
       const canvas = document.createElement('canvas')
       const scale = Math.min(2, 2048 / Math.max(width, height))
       canvas.width = Math.max(1, Math.ceil(width * scale))
       canvas.height = Math.max(1, Math.ceil(height * scale))
-      paintMaskCanvas(canvas, mask)
+      paintMaskCanvas(canvas, mask, asset)
       return canvas.toDataURL('image/png')
-    }, [width, height, featherX, featherY])
-    // 反转硬边矩形在矩形内整块补成透明，等于不显示任何后代，不必画遮罩。
-    const empty = mask.reverse && !(featherX > 0 || featherY > 0)
-    if (!(width > 0 && height > 0) || empty || !invertMatrix(m)) return null
+    }, [empty, hard, width, height, featherX, featherY, mask.primitive, mask.imageType, mask.reverseMaskArea, asset])
+    if (empty) return null
     const tx = m.tx - m.a * width / 2 + m.c * height / 2
     const ty = canvasHeight - m.ty + m.b * width / 2 - m.d * height / 2
     const transform = `matrix(${m.a} ${-m.b} ${-m.c} ${m.d} ${tx} ${ty})`
