@@ -65,6 +65,11 @@ export function layoutTree(root, canvasId, platform = typeof canvasId === 'objec
       renderMatrix: matrix,
       ...(nextMasks.length ? { masks: nextMasks } : {}),
       primitive: node.kind === 'image' ? imagePrimitive(node.imageId, node.imageSource) : null,
+      // 只读预览从 .gil 翻过来的节点带原类型名；舞台用它给映射不了的类型画占位框。
+      ...(node.meta?.gilType ? {
+        gilType: String(node.meta.gilType),
+        ...(node.meta.gilBuiltinId != null ? { gilBuiltinId: node.meta.gilBuiltinId } : {}),
+      } : {}),
       ...(node.kind === 'keyhint' ? { keyHint: resolveKeyHint(node, platform, keyHintDevice) } : {}),
       ...(['animation', 'fullscreen'].includes(node.kind) ? { animationId: node.animationId ?? null,
         playSoundEffect: node.playSoundEffect !== false, layer: node.layer || 'AboveAllControls' } : {}),

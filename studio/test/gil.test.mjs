@@ -1,4 +1,4 @@
-﻿// 只读打开存档：容器校验、控件树、类型推断、文本框、脚本表。
+// 只读打开存档：容器校验、控件树、类型推断、文本框、脚本表。
 // 全部用 studio/test/gil-fixture.js 现合成的存档，不读仓库外的样本。
 
 import test from 'node:test'
@@ -10,6 +10,8 @@ import { buildGil, buildFullGil, LEVEL_NAME, TEMPLATE_NAME, ENTITY_NAME } from '
 import { parseGil, summarize, readGil, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree, parseScene, summarizeScene, parseGraphs } from '../gil/index.js'
 import { gilToSeed } from '../gil/authoring.js'
 import { gilToArchive } from '../gil/archive.js'
+import { layoutTree } from '../ui/inspector.js'
+import { createDefaultProject } from '../ui/authoring.js'
 
 test('container: header, trailer and kind are validated before anything is decoded', () => {
   const bytes = buildGil()
@@ -223,4 +225,16 @@ test('authoring: the seed becomes an archive the editor can open read-only', () 
   assert.equal(archive.assets.scripts[0].path, 'main.lua')
   assert.match(archive.assets.scripts[0].source, /print\(\"合成\"\)/)
   assert.equal(archive.assets.scripts[0].controlId, '', '还没找到绑定字段，脚本不挂载')
+})
+
+test('authoring: stage boxes carry the .gil type so unmapped kinds still show a labelled placeholder', () => {
+  const seed = gilToSeed(describeGil(parseGil(buildFullGil())), { name: '只读预览' })
+  const { boxes } = layoutTree(seed.root, 'pc-16-9', 'KEYBOARD')
+  const builtin = Object.values(boxes).find((box) => box.name === '摇杆位')
+  assert.equal(builtin.kind, 'container')
+  assert.equal(builtin.gilType, '摇杆')
+  assert.equal(builtin.gilBuiltinId, 5)
+  // 普通工程里的容器没有这个字段，舞台不会凭空多出占位文字。
+  const plain = layoutTree(createDefaultProject().root, 'pc-16-9', 'KEYBOARD')
+  assert.ok(Object.values(plain.boxes).every((box) => box.gilType === undefined))
 })

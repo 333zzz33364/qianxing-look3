@@ -43,8 +43,26 @@ test('workspace lists valid save archives larger than 8 MiB from their bounded h
   }
 })
 
-test('Studio saves expose the project title before large animation resources in workspace listings', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'look2-workspace-title-'))
+test('.gil originals are listed as read-only entries and cannot be deleted from the editor', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'look2-workspace-gil-'))
+  const gilPath = join(root, '关卡原档.gil')
+  try {
+    // 只要扩展名与文件头对得上就够：列表阶段不解包，也不读写用户存档内容。
+    await writeFile(gilPath, Buffer.from([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3, 0x26, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 6, 0x79]))
+    const result = listWorkspaceArchives(root)
+    const entry = result.archives.find((row) => row.path === '关卡原档.gil')
+    assert.ok(entry, '.gil 原档要出现在工作区列表里')
+    assert.equal(entry.kind, 'gil')
+    assert.equal(entry.name, '关卡原档')
+    assert.equal(result.discovery.scannedGilFiles, 1)
+    assert.throws(() => deleteWorkspaceArchive(root, '关卡原档.gil'), /原档/)
+    assert.ok(existsSync(gilPath), '拒绝删除后原档必须还在')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('Studio saves expose the project title before large animation resources in workspace listings', async () => {  const root = await mkdtemp(join(tmpdir(), 'look2-workspace-title-'))
   const studio = createStudio(createDefaultClientTemplateProject())
   const title = '大图片工程 "正式标题"'
   studio.patch({ op: 'renameSave', name: title })

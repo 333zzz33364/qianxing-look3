@@ -273,7 +273,25 @@ function walk(dir, root, out, depth, discovery) {
       }
       // Symlinks are deliberately not followed during discovery. Explicit file
       // opens still use resolveWorkspaceFile's workspace boundary validation.
-      if (!entry.isFile() || !/\.json$/i.test(entry.name)) continue
+      if (!entry.isFile()) continue
+      // .gil 是原档（二进制容器），不认 SAVE_MARK：单独标 kind='gil'，前端只给它只读预览入口。
+      if (/\.gil$/i.test(entry.name)) {
+        discovery.scannedGilFiles += 1
+        try {
+          const stat = statSync(full)
+          out.push({
+            path: relative(root, full).replaceAll('\\', '/'),
+            name: basename(entry.name, '.gil'),
+            bytes: stat.size,
+            mtime: stat.mtimeMs,
+            kind: 'gil',
+          })
+        } catch {
+          discovery.unreadableEntries += 1
+        }
+        continue
+      }
+      if (!/\.json$/i.test(entry.name)) continue
       discovery.scannedJsonFiles += 1
       try {
         const stat = statSync(full)
@@ -310,6 +328,7 @@ export function listWorkspaceArchives(workspaceRoot) {
     scannedDirectories: 0,
     scannedEntries: 0,
     scannedJsonFiles: 0,
+    scannedGilFiles: 0,
     matchedArchives: 0,
     skippedDirectories: 0,
     skippedEntries: 0,
@@ -337,6 +356,7 @@ export function listWorkspaceArchives(workspaceRoot) {
 /** Permanently delete one workspace archive; the path must stay inside the workspace. */
 export function deleteWorkspaceArchive(workspaceRoot, requestedPath) {
   const absolute = resolveWorkspaceFile(workspaceRoot, requestedPath)
+  if (/\.gil$/i.test(absolute)) throw new Error('.gil 是原档，编辑器不删除它；请在文件管理器里处理')
   unlinkSync(absolute)
   return { path: String(requestedPath).replaceAll('\\', '/') }
 }

@@ -89,6 +89,7 @@ export function renameWorkspaceArchive(workspaceRoot, requestedPath, requestedNa
   const name = validName(requestedName)
   const source = resolveWorkspaceFile(root, requestedPath)
   noLinks(root, portable(requestedPath))
+  if (/\.gil$/i.test(source)) throw new Error('.gil 是原档，只能只读预览；要改名请在文件管理器里处理')
   if (!lstatSync(source).isFile() || JSON.parse(readFileSync(source, 'utf8')).format !== 'qxqy-simulator-save') throw new Error('只能改名 Look 存档文件')
   const filename = /\.json$/i.test(name) ? name : `${name}.save.json`
   const previousPath = portable(relative(root, source))

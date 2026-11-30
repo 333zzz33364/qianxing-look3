@@ -106,6 +106,8 @@ export function groupWorkspaceArchives(archives = []) {
 
 const DEFAULT_WORKSPACE = { name: '默认工作区', path: '' }
 const archivePath = value => String(value || '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, '')
+// .gil 是原档（只读预览），.json 才是编辑器存档：列表里两者混排，靠这个后缀区分。
+const isGilPath = value => /\.gil$/i.test(String(value || ''))
 function replaceArchivePrefix(value, previousPath, nextPath) {
   const path = archivePath(value), previous = archivePath(previousPath), next = archivePath(nextPath)
   if (!path || !previous || (path !== previous && !path.startsWith(`${previous}/`))) return value
@@ -218,6 +220,9 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
   .look2-box-backdrop.textbox,.look2-box-backdrop.textwindow{background:#263950}
   .look2-box-backdrop.image{background:#528dc445}
   .look2-box-content{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;user-select:none}
+  .look2-box-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 4px;box-sizing:border-box;
+    border:1px dashed #8fa2b8a0;background:#1f273233;color:#c8d6e6cc;font-size:11px;line-height:1.2;text-align:center;overflow:hidden}
+  .look2-box-placeholder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
   .look2-box-outline{position:absolute;inset:0;border:1px solid #9baabb85;pointer-events:none}
   .look2-box.container .look2-box-outline{border-style:dashed}
   .look2-box.sel .look2-box-outline{border-color:#66b4ff}
@@ -1329,16 +1334,17 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       catch (reason) { setError(String(reason.message || reason)) }
     }
     // .gil 只读预览：服务端把界面控件组翻成存档 JSON，这里再走正常的 load 打开；不写回 .gil。
-    async function previewGil() {
-      const path = gilPath.trim()
-      if (!path || gilBusy) return
+    // 工作区存档列表里选中 .gil 时也从这里进（见下面「打开」按钮），所以路径可以由调用方传入。
+    async function previewGil(path = gilPath) {
+      const target = String(path || '').trim()
+      if (!target || gilBusy) return
       if (stopIfLocked()) return
       setGilBusy(true)
       try {
         await beforeAction()
-        const result = await run(() => api(sessionId, 'gil-preview', { path }), '转 .gil 预览')
+        const result = await run(() => api(sessionId, 'gil-preview', { path: target }), '转 .gil 预览')
         await load(result.path)
-        setMessage(`已从 ${path} 生成只读预览（${result.controls} 个控件）`)
+        setMessage(`已从 ${target} 生成只读预览（${result.controls} 个控件）`)
         refreshArchives()
       } catch (reason) {
         setError(String(reason?.message || reason))
@@ -2370,6 +2376,12 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         const fontSize = Math.max(1, Number(box.fontSize || 12) * stageScale)
         return h('div', { className: 'look2-stage-text', style: { justifyContent: 'center', alignItems: 'center', color: '#fff', background: '#3268cf', border: '1px solid #70a0ff', borderRadius: `${Math.max(3, 6 * stageScale)}px`, fontSize: `${fontSize}px` } }, String(box.text || box.name || ''))
       }
+      // .gil 预览里映射不了的类型（自定义形状、容器变体、开关、摇杆…）统一落成容器，
+      // 以前在舞台上是空白框。带着原存档的类型名画一个虚线占位，至少看得出「这里有个什么控件」。
+      if (box.gilType) {
+        const typeLabel = `${box.gilType}${box.gilBuiltinId != null ? ` #${box.gilBuiltinId}` : ''}`
+        return h('span', { className: 'look2-box-placeholder', title: `${typeLabel} · ${box.name}` }, h('span', null, typeLabel))
+      }
       return h('span', null, box.name)
     }
     const selectedPreview = previewBoxes.find(box => box.id === snap.selectedId)
@@ -3096,7 +3108,9 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const rootArchives = filteredArchives.filter(entry => !archivePath(entry.path).slice(workspaceFolder ? workspaceFolder.length + 1 : 0).includes('/'))
     const otherArchives = filteredArchives.filter(entry => !rootArchives.includes(entry))
     const visibleArchiveCount = filteredArchives.length
-    const archiveOption = entry => h('option', { key: entry.path, value: entry.path }, String(entry.path || '').includes('/') ? `${entry.name || entry.path} · ${entry.path}` : (entry.name || entry.path))
+    const archiveOption = entry => h('option', { key: entry.path, value: entry.path }, `${isGilPath(entry.path) ? '⧉ ' : ''}${String(entry.path || '').includes('/') ? `${entry.name || entry.path} · ${entry.path}` : (entry.name || entry.path)}`)
+    // 工作区列表里既有 .json 存档也有 .gil 原档：.gil 只能只读预览，既不能当存档改名，也不能在这里删除。
+    const selectedIsGil = isGilPath(selectedArchive)
     const workspaceRow = showWorkspace ? h('div', { className: 'look2-workspace', inert: interactionLocked },
       h('div', { className: 'look2-workspace-row' },
         h('span', null, '工程名'), h(DraftInput, { value: snap.save?.name || '', ariaLabel: '工程名称', title: '工程名称',
@@ -3131,10 +3145,10 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
           h('option', { value: '' }, visibleArchiveCount ? `选择存档（共 ${visibleArchiveCount} 个）` : '工作区暂无存档'),
           rootArchives.length ? h('optgroup', { label: `${workspaces.find(item => archivePath(item.path) === workspaceFolder)?.name || DEFAULT_WORKSPACE.name}存档` }, rootArchives.map(archiveOption)) : null,
           showTestArchives && otherArchives.length ? h('optgroup', { label: '测试文件' }, otherArchives.map(archiveOption)) : null),
-        h('button', { disabled: !selectedArchive, onClick: () => selectedArchive && void load(selectedArchive) }, '打开'),
-        h('button', { disabled: !selectedArchive || !archives.some(entry => entry.path === selectedArchive), onClick: () => openArchiveManage('rename-archive') }, '存档改名'),
+        h('button', { disabled: !selectedArchive || gilBusy, title: selectedIsGil ? '把 .gil 的界面控件组翻成只读存档打开（不写回原文件）' : '打开所选存档', onClick: () => { if (!selectedArchive) return; if (selectedIsGil) { setGilPath(selectedArchive); void previewGil(selectedArchive) } else void load(selectedArchive) } }, selectedIsGil ? '打开预览' : '打开'),
+        h('button', { disabled: !selectedArchive || selectedIsGil || !archives.some(entry => entry.path === selectedArchive), title: selectedIsGil ? '.gil 是原档，请直接改文件名或在文件管理器里操作' : '给所选存档改名', onClick: () => openArchiveManage('rename-archive') }, '存档改名'),
         h('button', { disabled: !selectedArchive, title: '在文件管理器中打开所在文件夹', onClick: () => void revealArchive(selectedArchive) }, '打开文件夹'),
-        h('button', { className: 'look2-danger', disabled: !selectedArchive, title: '永久删除所选存档', onClick: () => setPendingArchiveDelete(selectedArchive) }, '删除'),
+        h('button', { className: 'look2-danger', disabled: !selectedArchive || selectedIsGil, title: selectedIsGil ? '.gil 是原档，编辑器不会替你删它' : '永久删除所选存档', onClick: () => setPendingArchiveDelete(selectedArchive) }, '删除'),
         h('label', { className: 'look2-archive-filter', title: '关闭时只显示工作区存档，打开后一并显示子目录里的测试文件' },
           h('input', { type: 'checkbox', checked: showTestArchives, onChange: event => {
             const next = event.target.checked
