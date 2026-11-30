@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { SimulatorController } from './lib/controller.js'
 import { agentPlayArgs } from 'qxqy-studio/play/audio-policy'
 import { inspectGia } from 'qxqy-studio/gia/inspect'
+import { readGilFile, formatGilReport } from 'qxqy-studio/gil'
 import { listWorkspaceArchives, resolveWorkspaceFile, resolveWorkspaceRoot } from './lib/workspace.js'
 import { createPreviewClient } from './lib/preview.js'
 import manifest from './package.json' with { type: 'json' }
@@ -192,6 +193,18 @@ const tools = [
     inputSchema: objectSchema({ path: { type: 'string', description: '工作区内相对路径的 .gia 文件。' } }, ['path']),
   },
   {
+    name: 'look3_gil_inspect',
+    description: '只读打开工作区内的千星存档（.gil / .gia / .gir / .gip / .gic），不导入也不改存档：容器头尾校验、关卡名与顶层段清单、界面控件树（段 9）、场景实体与模板（段 4/5/27）、节点图清单（段 10）、客户端脚本表（段 50）。写回未实现。不需要工程句柄。',
+    inputSchema: objectSchema({
+      path: { type: 'string', description: '工作区内相对路径的存档文件。' },
+      scripts: { type: 'boolean', description: '是否读段 50 客户端脚本清单（只有 id/名字/路径/字节数/行数与 sha256，不含源码）。' },
+      scene: { type: 'boolean', description: '是否读场景层（实体、模板、装饰物）。' },
+      graphs: { type: 'boolean', description: '是否读节点图清单（图名、节点数、类型 id 与坐标）。' },
+      typeTable: { type: 'string', description: '可选：工作区内相对路径的节点类型表 JSON，用来给节点类型补中文名；不给只显示类型 id。' },
+      treeLimit: { type: 'integer', description: '控件树最多打印多少行，默认 200。' },
+    }, ['path']),
+  },
+  {
     name: 'look3_preview_status',
     description: '查询独立 Web 预览服务的版本、工作区、当前存档和加载错误。连接到 --web-url / QXQY_WEB_URL（默认 http://127.0.0.1:4173），必须与 MCP 使用同一工作区。无需工程句柄。',
     inputSchema: objectSchema({}),
@@ -253,6 +266,23 @@ async function callTool(name, args = {}, signal) {
 
   if (name === 'look3_gia_inspect') {
     return inspectGia(readFileSync(resolveWorkspaceFile(workspaceRoot, args.path)))
+  }
+  if (name === 'look3_gil_inspect') {
+    let typeTable = null
+    if (args.typeTable) typeTable = JSON.parse(readFileSync(resolveWorkspaceFile(workspaceRoot, args.typeTable), 'utf8'))
+    const result = readGilFile(resolveWorkspaceFile(workspaceRoot, args.path), {
+      includeScripts: Boolean(args.scripts),
+      includeScene: Boolean(args.scene),
+      includeGraphs: Boolean(args.graphs),
+      typeTable: typeTable?.table ?? typeTable,
+    })
+    // 控件树与实体/节点明细动辄上万条，不进返回体；要结构化数据直接调 readGilFile，文本视图看 report。
+    const { tree, uiEntries, sceneEntities, templates, graphDetails, ...payload } = result
+    return {
+      ...payload,
+      treeLines: tree.length,
+      report: formatGilReport(result, { treeLimit: Number(args.treeLimit) > 0 ? Number(args.treeLimit) : 200 }),
+    }
   }
   if (name === 'look3_studio_load' && !args.handle && !args.path && !args.operation) {
     return { ...listWorkspaceArchives(workspaceRoot), workspaces: listArchiveWorkspaces(workspaceRoot) }

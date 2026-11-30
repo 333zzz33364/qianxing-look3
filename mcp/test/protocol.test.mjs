@@ -1,12 +1,13 @@
-import { test } from 'node:test'
+﻿import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { importPrimitiveCss, importPrimitiveSvg, validateFitData } from '../../studio/look2/primitives.js'
+import { buildFullGil } from '../../studio/test/gil-fixture.js'
 
 const mcpDir = fileURLToPath(new URL('..', import.meta.url))
 const entry = join(mcpDir, 'index.js')
@@ -104,7 +105,7 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
       'look3_studio_transaction', 'look3_studio_history', 'look3_studio_template',
       'look3_animation_set', 'look3_animation_export', 'look3_studio_export',
       'look3_studio_play', 'look3_studio_ui_screenshot', 'look3_studio_play_screenshot', 'look3_studio_load',
-      'look3_gia_inspect',
+      'look3_gia_inspect', 'look3_gil_inspect',
       'look3_preview_status', 'look3_preview_open',
     ])
     const playArgsSchema = listed.result.tools.find((tool) => tool.name === 'look3_studio_play').inputSchema.properties.args
@@ -361,4 +362,29 @@ test('tool failures are returned as MCP isError results', async () => {
     await stopServer(server)
     rmSync(workspace, { recursive: true, force: true })
   }
+})
+
+test('MCP gil inspect opens a synthetic archive without a project handle', async t => {
+  const workspace = mkdtempSync(join(tmpdir(), 'look3-mcp-gil-')), server = startServer(workspace)
+  t.after(async () => { await stopServer(server); rmSync(workspace, { recursive: true, force: true }) })
+  writeFileSync(join(workspace, 'demo.gil'), buildFullGil())
+  const result = await server.request('tools/call', {
+    name: 'look3_gil_inspect',
+    arguments: { path: 'demo.gil', scripts: true, scene: true, graphs: true, treeLimit: 5 },
+  })
+  assert.equal(result.result.isError, undefined)
+  const payload = JSON.parse(result.result.content[0].text)
+  assert.equal(payload.summary.kind, 'gil')
+  assert.equal(payload.ui.count, 5)
+  assert.equal(payload.scene.entities, 1)
+  assert.equal(payload.graphs.nodes, 2)
+  assert.equal(payload.scripts.length, 1)
+  assert.equal(payload.treeLines, 1)
+  assert.match(payload.report, /界面控件 5 个/)
+  assert.match(payload.report, /场景：实体 1/)
+  assert.match(payload.report, /节点图：1 张 · 节点 2/)
+  // 大数组不进返回体，只给文本视图与摘要。
+  assert.equal(payload.tree, undefined)
+  assert.equal(payload.uiEntries, undefined)
+  assert.equal(payload.sceneEntities, undefined)
 })

@@ -290,9 +290,8 @@ export function parseControlGroups(gil) {
   const tree = []
   for (const entry of entries) {
     entry.nodes = entry.children.map((guid) => byGuid.get(guid)).filter(Boolean)
-    const parent = entry.parent !== null ? byGuid.get(entry.parent) : null
-    entry.parentEntry = parent ?? null
-    if (!parent) tree.push(entry)
+    // 只留向下的子引用；父引用会把整棵树串成环，JSON 序列化会直接爆。
+    if (entry.parent === null || !byGuid.has(entry.parent)) tree.push(entry)
   }
   return {
     count: entries.length,
@@ -301,7 +300,7 @@ export function parseControlGroups(gil) {
     tree,
     byGuid,
     sectionBytes: section.value.length,
-    orphanParents: entries.filter((entry) => entry.parent !== null && !entry.parentEntry).map((entry) => entry.guid),
+    orphanParents: entries.filter((entry) => entry.parent !== null && !byGuid.has(entry.parent)).map((entry) => entry.guid),
   }
 }
 

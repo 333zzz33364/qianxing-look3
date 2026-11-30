@@ -12,6 +12,7 @@ import { serveUIVfxAsset } from 'qxqy-studio/host/ui-vfx-assets'
 import { localFont, serveLocalFont } from 'qxqy-studio/host/local-font'
 import { readRenderSettings, writeRenderSettings } from 'qxqy-studio/host/render-settings'
 import { inspectGia } from 'qxqy-studio/gia/inspect'
+import { readGilFile, formatGilReport } from 'qxqy-studio/gil'
 import { resolveWorkspaceFile } from 'qxqy-studio/host/workspace'
 import { createUpdateChecker } from '../../studio/host/updates.js'
 import { localLanguageRequest, systemLanguage } from '../../studio/host/system-language.js'
@@ -472,6 +473,44 @@ function registerTools(ctx, registry) {
     async execute(args, exec) {
       const file = resolveWorkspaceFile(sessionWorkspace(exec), args.path)
       return inspectGia(readFileSync(file))
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'look3_gil_inspect',
+    description: '只读打开工作区内的千星存档（.gil / .gia / .gir / .gip / .gic），不导入也不改存档：容器头尾校验、关卡名与段清单、界面控件树（段 9）、场景实体与模板（段 4/5/27）、节点图清单（段 10）、客户端脚本表（段 50）。写回未实现。不需要工程句柄。',
+    parameters: {
+      path: { type: 'string', required: true, description: '工作区内相对路径的存档文件。' },
+      scripts: { type: 'boolean', description: '是否读段 50 客户端脚本清单（不含源码）。' },
+      scene: { type: 'boolean', description: '是否读场景层（实体、模板、装饰物）。' },
+      graphs: { type: 'boolean', description: '是否读节点图清单（图名、节点数、类型 id 与坐标）。' },
+      typeTable: { type: 'string', description: '可选：工作区内相对路径的节点类型表 JSON，用来给节点类型补中文名。' },
+      treeLimit: { type: 'number', description: '控件树最多打印多少行，默认 200。' },
+    },
+    output: {
+      schema: { type: 'json' },
+      render: (_args, value) => [{ type: 'text', text: value.report || '' }],
+    },
+    timeoutMs: 20_000,
+    isConcurrencySafe: () => true,
+    async execute(args, exec) {
+      const workspace = sessionWorkspace(exec)
+      const file = resolveWorkspaceFile(workspace, args.path)
+      const typeTablePath = args.typeTable ? resolveWorkspaceFile(workspace, args.typeTable) : null
+      const raw = typeTablePath ? JSON.parse(readFileSync(typeTablePath, 'utf8')) : null
+      const result = readGilFile(file, {
+        includeScripts: Boolean(args.scripts),
+        includeScene: Boolean(args.scene),
+        includeGraphs: Boolean(args.graphs),
+        typeTable: raw?.table ?? raw,
+      })
+      // 控件树与实体明细可能上万条，不进返回体；要看就按 report 的文本或缩小 treeLimit。
+      const { tree, uiEntries, graphDetails, sceneEntities, templates, ...payload } = result
+      return {
+        ...payload,
+        treeLines: tree.length,
+        report: formatGilReport(result, { treeLimit: Number(args.treeLimit) > 0 ? Number(args.treeLimit) : 200 }),
+      }
     },
   }))
 

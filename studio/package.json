@@ -19,7 +19,10 @@
     "./host/ui-vfx-assets": "./host/ui-vfx-assets.js",
     "./host/local-font": "./host/local-font.js",
     "./host/render-settings": "./host/render-settings.js",
-    "./gia/inspect": "./gia/inspect.js"
+    "./gia/inspect": "./gia/inspect.js",
+    "./gil": "./gil/index.js",
+    "./gil/scene": "./gil/scene.js",
+    "./gil/graph": "./gil/graph.js"
   },
   "files": [
     "index.js",

@@ -32,7 +32,7 @@ export function describeGil(gil, { includeScripts = false, includeSource = false
       orphans: ui.orphanParents.length,
       unnamed: ui.entries.filter((entry) => !entry.name).length,
     },
-    uiEntries: ui.entries,
+    uiEntries: ui.entries.map(({ nodes, ...rest }) => rest),
     tree: ui.tree,
     scripts: scripts?.rows ?? null,
     scene: scene ? summarizeScene(scene) : null,
