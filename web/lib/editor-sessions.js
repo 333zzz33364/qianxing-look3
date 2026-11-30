@@ -79,7 +79,7 @@ export class EditorSessions {
         const result = buildGilExport(readGil(original), state.root)
         if (result.blocked) {
           const reason = []
-          if (result.unsupported.length) reason.push(`${result.unsupported.length} 个控件改了位置/锚点/旋转等暂不支持的几何字段`)
+          if (result.unsupported.length) reason.push(`${result.unsupported.length} 个控件改了旋转等暂不支持的字段`)
           if (result.added.length) reason.push(`新增了 ${result.added.length} 个控件`)
           if (result.missing.length) reason.push(`删除了 ${result.missing.length} 个控件`)
           return {

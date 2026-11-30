@@ -1,9 +1,9 @@
-// 「把 Look2 里的改动写回 .gil」：拿原档和当前工程逐控件对比，只产出支持的那几类字段改动。
+// 逐控件对比原档与当前工程，产出「可以写回的字段」。
 //
 // 边界（实测出来的，不是拍脑袋）：别的段按 guid 引用控件，所以
 //   * 不增删控件（guid 集合必须一致）；
-//   * 只写名字 / 文本框文案 / 字号 / 四平台尺寸；
-//   * 锚点、偏移、缩放、旋转、枢轴这些几何改动暂不支持——宁可直接报「不支持」，也不要把布局写歪。
+//   * 能写：名字、文本框文案、字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放）；
+//   * 不能写：旋转（段 9 的 RectTransform 里没有旋转字段）、动画/图片素材等未建模字段。
 
 import { PLATFORMS } from '../constants.js'
 import { parseControlGroups } from './ui.js'
@@ -29,24 +29,29 @@ function indexProject(root) {
   return byGuid
 }
 
-function geometryMismatch(entry, node) {
-  const found = []
+function geometryEdits(entry, node) {
+  const rects = {}
+  const unsupported = []
   for (const platform of entry.platforms ?? []) {
     const rect = platform.rect
     if (!rect) continue
     const transform = node.transformByPlatform?.[PLATFORMS[platform.platform]]
-    if (!transform) { found.push(`${platform.platformName}.缺失平台变换`); continue }
-    if (rect.anchorMin && !sameVector(rect.anchorMin, transform.anchorMin)) found.push(`${platform.platformName}.锚点Min`)
-    if (rect.anchorMax && !sameVector(rect.anchorMax, transform.anchorMax)) found.push(`${platform.platformName}.锚点Max`)
+    if (!transform) { unsupported.push(`${platform.platformName}.缺失平台变换`); continue }
+    const edit = {}
+    if (rect.anchorMin && !sameVector(rect.anchorMin, transform.anchorMin)) edit.anchorMin = { x: Number(transform.anchorMin?.x ?? 0), y: Number(transform.anchorMin?.y ?? 0) }
+    if (rect.anchorMax && !sameVector(rect.anchorMax, transform.anchorMax)) edit.anchorMax = { x: Number(transform.anchorMax?.x ?? 0), y: Number(transform.anchorMax?.y ?? 0) }
     // 原档没写 offset 时按 0 处理：预览给的默认值就是 0，非 0 只能是用户动过。
-    if (!sameVector(rect.offset ?? { x: 0, y: 0 }, transform.offset ?? { x: 0, y: 0 })) found.push(`${platform.platformName}.偏移`)
-    if (rect.pivot && !sameVector(rect.pivot, transform.pivot)) found.push(`${platform.platformName}.枢轴`)
-    if (rect.scale && !sameVector(rect.scale, transform.scale, ['x', 'y', 'z'])) found.push(`${platform.platformName}.缩放`)
+    if (!sameVector(rect.offset ?? { x: 0, y: 0 }, transform.offset ?? { x: 0, y: 0 })) edit.offset = { x: Number(transform.offset?.x ?? 0), y: Number(transform.offset?.y ?? 0) }
+    if (rect.pivot && !sameVector(rect.pivot, transform.pivot)) edit.pivot = { x: Number(transform.pivot?.x ?? 0.5), y: Number(transform.pivot?.y ?? 0.5) }
+    if (rect.size && !sameVector(rect.size, transform.size)) edit.size = { x: Number(transform.size?.x ?? 0), y: Number(transform.size?.y ?? 0) }
+    if (rect.scale && !sameVector(rect.scale, transform.scale, ['x', 'y', 'z'])) edit.scale = { x: Number(transform.scale?.x ?? 1), y: Number(transform.scale?.y ?? 1), z: Number(transform.scale?.z ?? 1) }
+    if (Object.keys(edit).length) rects[platform.platform] = edit
+    // 旋转在段 9 的 RectTransform 里没有对应字段（预览也不读它），改了就只能拒绝。
     if (transform.rotation && ['x', 'y', 'z'].some((axis) => Math.abs(Number(transform.rotation[axis] ?? 0)) > EPSILON)) {
-      found.push(`${platform.platformName}.旋转`)
+      unsupported.push(`${platform.platformName}.旋转`)
     }
   }
-  return found
+  return { rects, unsupported }
 }
 
 // 对比原档与当前工程：返回该写回的字段改动 + 拒绝理由。
@@ -63,27 +68,26 @@ export function collectGilEdits(gil, projectRoot) {
     const node = current.get(guid)
     if (!node) continue
     const edit = {}
-    if ((node.name ?? '') !== (entry.name ?? '')) edit.name = String(node.name ?? '')
+    // 预览会给「没有名字」的控件显示类型名（没有类型就显示「控件」），给空文本框填上控件名占位。
+    // 导出时要把这两种占位认出来，否则一导出就把占位文字写进存档。
+    const nameFallback = entry.type?.name || '控件'
+    const textFallback = entry.name || entry.type?.name || ''
+    if ((node.name ?? '') !== (entry.name ?? '')) {
+      const looksLikePlaceholder = !entry.name && node.name === nameFallback
+      if (!looksLikePlaceholder) edit.name = String(node.name ?? '')
+    }
     if (entry.textbox && node.text !== undefined) {
-      if (String(node.text ?? '') !== String(entry.textbox.text ?? '')) edit.text = String(node.text ?? '')
+      const differs = String(node.text ?? '') !== String(entry.textbox.text ?? '')
+      const looksLikePlaceholder = !entry.textbox.text && node.text === textFallback
+      if (differs && !looksLikePlaceholder) edit.text = String(node.text ?? '')
       if (entry.textbox.fontSize != null && node.fontSize != null && Number(node.fontSize) !== Number(entry.textbox.fontSize)) {
         edit.fontSize = Number(node.fontSize)
       }
     }
-    const sizes = {}
-    for (const platform of entry.platforms ?? []) {
-      const rect = platform.rect
-      if (!rect?.size) continue
-      const transform = node.transformByPlatform?.[PLATFORMS[platform.platform]]
-      if (!transform?.size) continue
-      if (!near(transform.size.x, rect.size.x) || !near(transform.size.y, rect.size.y)) {
-        sizes[platform.platform] = { x: Number(transform.size.x), y: Number(transform.size.y) }
-      }
-    }
-    if (Object.keys(sizes).length) edit.sizes = sizes
+    const geometry = geometryEdits(entry, node)
+    if (Object.keys(geometry.rects).length) edit.rects = geometry.rects
     if (Object.keys(edit).length) edits[guid] = edit
-    const mismatch = geometryMismatch(entry, node)
-    if (mismatch.length) unsupported.push({ guid, name: entry.name, fields: mismatch })
+    if (geometry.unsupported.length) unsupported.push({ guid, name: entry.name, fields: geometry.unsupported })
   }
   return {
     edits,

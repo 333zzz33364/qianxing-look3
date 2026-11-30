@@ -12,7 +12,8 @@ import { gilToSeed } from '../gil/authoring.js'
 import { gilToArchive } from '../gil/archive.js'
 import { encodeContainer, replaceSection, rewriteIdentity, sectionDigests } from '../gil/write.js'
 import { patchControls, wrapperBytesByGuid } from '../gil/rewrite.js'
-import { buildGilExport } from '../gil/export.js'
+import { buildGilExport, collectGilEdits } from '../gil/export.js'
+import { encodeBytesField, encodeField, encodeStringField } from '../gil/wire.js'
 import { layoutTree } from '../ui/inspector.js'
 import { createDefaultProject } from '../ui/authoring.js'
 import { createStudio } from '../index.js'
@@ -347,12 +348,41 @@ test('export: a renamed control is written back and nothing else changes', () =>
   assert.deepEqual([...sectionDigests(next, { skipTags: [9] })], [...sectionDigests(gil, { skipTags: [9] })])
 })
 
-test('export: geometry edits and control count changes are refused, not silently dropped', () => {
+test('export: a moved control has its offset written back', () => {
   const { gil, studio } = previewStudio()
-  // 直接改快照里的平台偏移：这正是「拖了一下控件」在存档里的样子。
   const root = studio.get().root
   const moved = nodeByGuid(root, 101)
-  moved.transformByPlatform.KEYBOARD.offset.x += 40
+  moved.transformByPlatform.KEYBOARD.offset = { x: 40, y: -12 }
+  const result = buildGilExport(gil, root)
+  assert.equal(result.blocked, false)
+  assert.deepEqual(result.edits['101'].rects[0].offset, { x: 40, y: -12 })
+  const next = parseGil(result.buffer)
+  const entry = parseControlGroups(next).entries.find((row) => row.guid === 101)
+  assert.deepEqual(entry.platforms.find((platform) => platform.platform === 0).rect.offset, { x: 40, y: -12 })
+})
+
+test('export: preview placeholders (fallback name / empty text) are never written back', () => {
+  // 段 9 里没有名字的控件，预览会显示「控件」或类型名；空文本框会显示控件名占位。
+  // 这些是预览的兜底文字，不是用户的改动，导出时必须认出来。
+  const wrapper = Buffer.concat([
+    encodeField(501, 0, 200),
+    encodeBytesField(505, Buffer.concat([encodeField(501, 0, 2)])),
+    encodeBytesField(505, Buffer.concat([encodeField(501, 0, 9), encodeField(502, 0, 20), encodeBytesField(505, encodeStringField(501, ''))])),
+  ])
+  const payload = Buffer.concat([encodeStringField(2, '占位测试'), encodeBytesField(9, encodeBytesField(502, wrapper))])
+  const gil = parseGil(encodeContainer({ kind: 2, payload }))
+  const studio = createStudio(gilToSeed(describeGil(gil), { name: '预览' }))
+  const result = collectGilEdits(gil, studio.get().root)
+  assert.equal(result.changed, 0, JSON.stringify(result.edits))
+  assert.deepEqual([result.unsupported.length, result.added.length, result.missing.length], [0, 0, 0])
+})
+
+test('export: rotation and control count changes are refused, not silently dropped', () => {
+  // 旋转：段 9 的 RectTransform 里没有这个字段，只能拒绝。
+  const { gil, studio } = previewStudio()
+  const root = studio.get().root
+  const rotated = nodeByGuid(root, 101)
+  rotated.transformByPlatform.TOUCHSCREEN.rotation.z = 30
   const blocked = buildGilExport(gil, root)
   assert.equal(blocked.blocked, true)
   assert.equal(blocked.buffer, null)

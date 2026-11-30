@@ -23,6 +23,7 @@ function rebuild(bytes, replace) {
 }
 
 const vector2 = (x, y) => Buffer.concat([encodeField(501, 5, Number(x)), encodeField(502, 5, Number(y))])
+const vector3 = (v) => Buffer.concat([encodeField(1, 5, Number(v.x)), encodeField(2, 5, Number(v.y)), encodeField(3, 5, Number(v.z ?? 1))])
 
 // Data.12 = { 501: 文本 }；有的存档把文本直接放在 12 里，两种都认。
 function patchName(bytes, name) {
@@ -49,10 +50,28 @@ function patchTextBox(bytes, { text, fontSize }) {
   })
 }
 
-// 变换 13.12 多平台 = { 501 Platform{ 501 平台, 502 RectTransform{ 505 size } } }
-// 只改「本来就写了尺寸」的平台：只有锚点的平台（撑满/拉伸）不去凭空补一个 size，那会改变布局语义。
-function patchRect(bytes, size) {
-  return rebuild(bytes, (field) => (field.tag === 505 ? encodeBytesField(505, vector2(size.x, size.y)) : undefined))
+// 变换 13.12 多平台 = { 501 Platform{ 501 平台, 502 RectTransform{ 501 缩放, 502 锚点Min, 503 锚点Max, 504 偏移, 505 尺寸, 506 枢轴 } } }
+// 只改「本来就写了」的字段：只有锚点的平台（撑满/拉伸）不去凭空补 size，那会改变布局语义。
+const RECT_FIELD_ORDER = [501, 502, 503, 504, 505, 506]
+
+function rectFieldFor(tag, rect) {
+  if (tag === 501 && rect.scale) return encodeBytesField(501, vector3(rect.scale))
+  if (tag === 502 && rect.anchorMin) return encodeBytesField(502, vector2(rect.anchorMin.x, rect.anchorMin.y))
+  if (tag === 503 && rect.anchorMax) return encodeBytesField(503, vector2(rect.anchorMax.x, rect.anchorMax.y))
+  if (tag === 504 && rect.offset) return encodeBytesField(504, vector2(rect.offset.x, rect.offset.y))
+  if (tag === 505 && rect.size) return encodeBytesField(505, vector2(rect.size.x, rect.size.y))
+  if (tag === 506 && rect.pivot) return encodeBytesField(506, vector2(rect.pivot.x, rect.pivot.y))
+  return undefined
+}
+
+function patchRectFields(bytes, rect, { append = false } = {}) {
+  const existing = new Set(parseFields(bytes).filter((field) => field.wire === 2).map((field) => field.tag))
+  const body = rebuild(bytes, (field) => (field.wire === 2 ? rectFieldFor(field.tag, rect) : undefined))
+  if (!append) return body
+  // 明确按平台指定字段时（导出路径），原档没写的字段按 tag 顺序补在末尾；
+  // protobuf 不要求字段有序，但打乱既有顺序会让 diff 难看，所以只追加缺失的。
+  const appended = RECT_FIELD_ORDER.filter((tag) => !existing.has(tag)).map((tag) => rectFieldFor(tag, rect)).filter(Boolean)
+  return appended.length ? Buffer.concat([body, ...appended]) : body
 }
 
 function patchTransform(bytes, edit) {
@@ -61,10 +80,15 @@ function patchTransform(bytes, edit) {
     const platforms = rebuild(field.value, (platform) => {
       if (platform.tag !== 501 || platform.wire !== 2) return undefined
       const index = takeVarint(parseFields(platform.value), 501)?.value ?? 0
-      const size = edit.sizes?.[index] ?? (edit.size || null)
-      if (!size) return undefined
+      const perPlatform = edit.rects?.[index] ?? null
+      const explicitSize = edit.sizes?.[index] ?? null
+      let rect = perPlatform ? { ...perPlatform } : null
+      if (explicitSize) rect = { ...(rect || {}), size: explicitSize }
+      // 全局 --set-size 只改「本来就写了尺寸」的平台，不凭空补字段。
+      if (!rect && edit.size) rect = { size: edit.size }
+      if (!rect) return undefined
       const next = rebuild(platform.value, (part) => (part.tag === 502 && part.wire === 2
-        ? encodeBytesField(502, patchRect(part.value, size))
+        ? encodeBytesField(502, patchRectFields(part.value, rect, { append: Boolean(perPlatform || explicitSize) }))
         : undefined))
       return encodeBytesField(501, next)
     })
@@ -74,7 +98,7 @@ function patchTransform(bytes, edit) {
 
 function patchDetails(bytes, edit) {
   const wantsTextBox = edit.text != null || edit.fontSize != null
-  const wantsTransform = Boolean(edit.size || edit.sizes)
+  const wantsTransform = Boolean(edit.size || edit.sizes || edit.rects)
   return rebuild(bytes, (field) => {
     if (wantsTextBox && field.tag === 19 && field.wire === 2) return encodeBytesField(19, patchTextBox(field.value, edit))
     if (wantsTransform && field.tag === 13 && field.wire === 2) return encodeBytesField(13, patchTransform(field.value, edit))
@@ -83,7 +107,7 @@ function patchDetails(bytes, edit) {
 }
 
 function patchDataRow(bytes, edit) {
-  const wantsDetails = edit.text != null || edit.fontSize != null || edit.size || edit.sizes
+  const wantsDetails = edit.text != null || edit.fontSize != null || edit.size || edit.sizes || edit.rects
   return rebuild(bytes, (field) => {
     if (edit.name != null && field.tag === 12 && field.wire === 2) return encodeBytesField(12, patchName(field.value, edit.name))
     if (wantsDetails && field.tag === 503 && field.wire === 2) return encodeBytesField(503, patchDetails(field.value, edit))
