@@ -236,9 +236,9 @@ export function createWorkspacePanels(React, {
           h('button', { className: 'qxsim-action qxsim-export-single', title: '导出当前客户端控件及其子树', onClick: () => {
             void exportFile('gia-partial', 'client-control-template', { controlIds: [selectedId], includeScripts: true }).catch(() => {})
           } }, '导出 GIA')) : null,
-      ControlGuidEditor && targetAsset === 'client-control-template' && snap.inspector.kind !== 'server-container'
-        ? h('section', { className: 'look2-guid-editor', 'aria-label': '客户端控件索引' },
-          h('strong', null, '客户端控件索引'),
+      ControlGuidEditor && (snap.inspector.kind !== 'server-container' || targetAsset === 'server-control-template')
+        ? h('section', { className: 'look2-guid-editor', 'aria-label': snap.inspector.kind === 'server-container' ? '服务端控件索引' : '客户端控件索引' },
+          h('strong', null, snap.inspector.kind === 'server-container' ? '服务端控件索引' : '客户端控件索引'),
           h(ControlGuidEditor, {
             key: `${targetAsset}:${snap.inspector.id}`,
             variant: 'look2', inspector: snap.inspector, autofill: snap.clientGuidAutofill,

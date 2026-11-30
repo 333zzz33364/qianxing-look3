@@ -455,7 +455,7 @@ test('plugin registers screenshot capture, API and standalone Pixi play routes, 
   assert.equal(routes.length, 0)
 })
 
-test('client bundle parses and includes editor-grade controls and workflow', () => {
+test('client bundle parses and includes editor-grade controls and workflow', async () => {
   const source = readFileSync(new URL('../../editor-ui/index.js', import.meta.url), 'utf8')
   const colorField = readFileSync(new URL('../../editor-ui/color-field.js', import.meta.url), 'utf8')
   const playLauncher = readFileSync(new URL('../../editor-ui/play-launcher.js', import.meta.url), 'utf8')
@@ -533,8 +533,12 @@ test('client bundle parses and includes editor-grade controls and workflow', () 
   assert.match(source, /设置自定义变量/)
   assert.match(source, /发送客户端脚本信号/)
   assert.match(source, /PLAYER_LOGIC_TARGETS/)
-  assert.match(source, /AllPlayers 全部玩家/)
-  assert.match(source, /Player1 玩家1/)
+  // 中文名自 3.3.0 起集中在 enum-labels.js 的 entityLabel，不再内联在 index.js。
+  assert.match(source, /import \{ entityLabel \} from '\.\/enum-labels\.js'/)
+  assert.match(source, /PLAYER_LOGIC_LABELS = Object\.fromEntries/)
+  const { entityLabel } = await import('../../editor-ui/enum-labels.js')
+  assert.equal(entityLabel('AllPlayers'), '所有玩家（AllPlayers）')
+  assert.equal(entityLabel('Player1'), '玩家1（Player1）')
   assert.match(source, /function ServerLogicPage/)
   assert.match(source, /leavePage\('logic'\)/)
   assert.match(source, /客户端控件模板/)

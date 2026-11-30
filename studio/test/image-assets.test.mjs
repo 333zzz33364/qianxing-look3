@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { ImageAssetStore } from '../host/image-assets.js'
 import { isRemoteImage, imageAssetKey } from '../assets/catalog.js'
+import { prefabImageSize } from '../assets/prefab-catalog.js'
 import { restoreSprite } from '../assets/raster.js'
 import { imagePrimitive } from '../constants.js'
 import { renderEditorPng, renderPaintPng } from '../host-png.js'
@@ -52,6 +53,20 @@ test('pinned allowlist excludes empty/unknown IDs and preserves all six primitiv
   let count = 0
   for (let id = 100000; id <= 112100; id++) if (isRemoteImage(id)) count++
   assert.equal(count, 1516)
+})
+
+test('prefab catalogue 7.2.0 admits the new ranges and keeps null slots and future IDs out', () => {
+  // 7.2.0 新增的口岸建筑、灯、雪与新生物号段；null 槽位与边界外号码必须继续排除。
+  for (const id of [20003469, 20003518, 20003564, 20003565, 20003566, 20003664, 20003669, 20003670, 20003674, 30005023, 30006028, 30007014, 30008015]) {
+    assert.equal(isRemoteImage(id, 'Prefab'), true, `prefab ${id} 应在目录内`)
+    assert.equal(prefabImageSize(id), 256)
+    assert.equal(isRemoteImage(id, 'StaticReference'), false, '元件图标不属于静态素材库')
+  }
+  for (const id of [10003001, 20001075, 20001122, 20001157, 20001303, 20001569, 20002756, 20003675, 30005024, 30006029, 30007015, 30008016]) {
+    assert.equal(isRemoteImage(id, 'Prefab'), false, `prefab ${id} 不在目录里`)
+  }
+  assert.equal(prefabImageSize(10003004), 128)
+  assert.equal(prefabImageSize(10008001), 128)
 })
 
 test('two stores share disk downloads, restart works offline, refresh and corruption regenerate', async t => {

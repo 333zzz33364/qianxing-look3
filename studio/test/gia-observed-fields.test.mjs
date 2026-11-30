@@ -156,6 +156,26 @@ test('image type writes ImageSlotConfig 504 without changing ImageConfig 504', (
   assert.equal(image.giaRaw.imageField504, 7)
 })
 
+test('explicit Basic and null image type survive the asset package for image 100169', () => {
+  const studio = createStudio()
+  studio.patch({ op: 'selectAsset', assetType: 'client-control-template' })
+  studio.patch({ op: 'set', id: 'n3', key: 'imageId', value: 100169 })
+  for (const [value, wire] of [['Basic', []], ['Stretch', [1]], [null, []]]) {
+    studio.patch({ op: 'set', id: 'n3', key: 'imageType', value })
+    const { files } = studio.exportData('save-gia')
+    const file = files.find(({ filename }) => filename.endsWith('客户端控件模板.gia'))
+    assert.ok(file, '客户端模板应出现在资产包里')
+    const buffer = Buffer.from(file.data, 'base64')
+    const slot = [...all(buffer.subarray(20, -4), 1), ...all(buffer.subarray(20, -4), 2)]
+      .flatMap(details).flatMap(d => all(d, 84)).find(d => first(d, 503) === 100169)
+    assert.ok(slot, `image slot for 100169 (${value})`)
+    assert.deepEqual(all(slot, 504), wire)
+    const { project } = importGia(buffer)
+    const icon = project.root.children[0].children.find(node => node.imageId === 100169)
+    assert.equal(icon.imageType, value ?? 'Basic')
+  }
+})
+
 // Official second tmp.gia (7.1.0), SHA256
 // 8f5ec41e9a27fd5350c5f7180a0a968e9518ea8c186f6c0b7c87fa390f774193.
 const flagCases = [

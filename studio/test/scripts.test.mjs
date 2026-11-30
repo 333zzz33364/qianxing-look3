@@ -224,6 +224,26 @@ test('asset-package GIA exports the official three-file bundle', () => {
   assert.equal(restoredScripts.snapshot.scripts[0].path, 'lua/a.lua')
 })
 
+test('asset-package GIA keeps an edited button on a hidden template and omits it after reverting', () => {
+  const studio = createStudio()
+  studio.patch({ op: 'selectAsset', assetType: 'client-control-template' })
+  studio.patch({ op: 'set', id: 'n4', key: 'interactable', value: false })
+  studio.patch({ op: 'selectAsset', assetType: 'server-control-template' })
+
+  const reopened = createStudio(studio.archiveData())
+  const clientFile = reopened.exportData('save-gia').files.find((file) => file.filename.endsWith('客户端控件模板.gia'))
+  assert.ok(clientFile, '改过的客户端模板必须出现在资产包里')
+  const { project } = giaCodec.importGia(Buffer.from(clientFile.data, 'base64'))
+  const button = project.root.children[0].children.find((node) => node.name === '确认按钮')
+  assert.equal(button.interactable, false)
+
+  reopened.patch({ op: 'selectAsset', assetType: 'client-control-template' })
+  assert.equal(reopened.exportData('save-gia').files.length, 1, '未改动的服务端模板在重开后仍被省略')
+  reopened.patch({ op: 'set', id: 'n4', key: 'interactable', value: true })
+  reopened.patch({ op: 'selectAsset', assetType: 'server-control-template' })
+  assert.equal(reopened.exportData('save-gia').files.length, 1, '把客户端模板改回原值后恢复省略')
+})
+
 test('current-view GIA is the on-screen tree, not the factory client template', () => {
   const studio = createStudio()
   studio.patch({ op: 'renameSave', name: 'Flappy Fish' })

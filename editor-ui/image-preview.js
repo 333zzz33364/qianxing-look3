@@ -1,8 +1,8 @@
 import { loadBrowserImageAsset, loadBrowserImageMetadata, subscribeImageRefresh } from '../studio/assets/browser.js'
 import { tintedImage } from '../studio/assets/raster.js'
-import { rasterizeSlices, resolveImageType, supportsImageStretch } from '../studio/assets/image-stretch.js'
+import { rasterizeSlices, resolveImageType } from '../studio/assets/image-stretch.js'
 import { clipImageFill, imageFillSpec } from '../studio/play/image-fill.js'
-import { imageAssetKey, imageSourceName } from '../studio/assets/catalog.js'
+import { imageAssetKey, imageSourceName, isRemoteImage } from '../studio/assets/catalog.js'
 
 function canvas(width, height) {
   const node = document.createElement('canvas')
@@ -68,11 +68,17 @@ export function createImageTypeField(React) {
       return () => { active = false }
     }, [key, revision])
     const ready = state.key === key && state.meta !== undefined
-    const stretch = ready && supportsImageStretch(state.meta)
+    // 静态素材（基础图元除外）可以显式选基础或拉伸；空值表示交给素材边界决定。
+    // 「自动」单列一项并在边界已知时标明它会走哪个模式，避免读边界期间看起来是空选。
+    const canChoose = imageSourceName(imageSource) === 'StaticReference' && isRemoteImage(imageId, imageSource)
+    const autoLabel = !ready
+      ? (state.error ? '元数据加载失败' : '读取素材边界…')
+      : resolveImageType(state.meta, null) === 'Stretch' ? '自动（拉伸）' : '自动（基础）'
     return e('label', { className: 'qxsim-field' }, e('span', { className: 'qxsim-field-label' }, '图片类型'),
-      e('select', { 'aria-label': '图片类型', disabled: !stretch, value: ready ? resolveImageType(state.meta, value) : '', onChange: event => commit('imageType', event.target.value) },
-        !ready ? e('option', { value: '' }, state.error ? '元数据加载失败' : '读取素材边界…') : e('option', { value: 'Basic' }, '基础'),
-        stretch ? e('option', { value: 'Stretch' }, '拉伸') : null),
+      e('select', { 'aria-label': '图片类型', disabled: !canChoose, value: canChoose ? value ?? '' : '', onChange: event => commit('imageType', event.target.value || null) },
+        e('option', { value: '' }, autoLabel),
+        canChoose ? e('option', { value: 'Basic' }, '基础') : null,
+        canChoose ? e('option', { value: 'Stretch' }, '拉伸') : null),
       state.error ? e('small', { role: 'status' }, state.error) : null)
   }
 }

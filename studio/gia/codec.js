@@ -4,7 +4,7 @@ import { assertPlatformNode } from '../ui/transforms.js'
 import { toJson } from '../json.js'
 import { createNode, walk } from '../ui/authoring.js'
 import { keyHintWireCode } from '../key-hints.js'
-import { GUID_BASE, assertExportGuid, collectUsedGuids, isStoredGuid, isValidGuid, nextFreeGuid } from './guid.js'
+import { GUID_BASE, assertExportGuid, collectUsedGuids, isStoredGuid, isValidGuid, nextControlGuid, nextFreeGuid } from './guid.js'
 import { extractSupportedUiGia } from './mixed-ui.js'
 import { appendOpaqueUnits, opaqueSummary, opaqueUsedGuids, readOpaqueUnits } from './opaque.js'
 import { ensureClientAssetIndices, isValidAssetIndex } from './asset-indices.js'
@@ -223,7 +223,7 @@ export function assignGuids(project, used = new Set(), { preserveLegacy = false 
     }
   }
   for (const node of pending) {
-    const guid = nextFreeGuid(used)
+    const guid = nextControlGuid(node.kind, used)
     used.add(guid)
     node.guid = guid
     map.set(node.id, guid)

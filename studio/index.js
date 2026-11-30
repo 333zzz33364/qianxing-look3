@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { applyPatch, createProject, snapshotProject } from './ui/project.js'
 import { adoptSiteCanvas } from './ui/canvas.js'
 import { assertSaveVersion } from './ui/migrate-layout.js'
-import { createDefaultClientTemplateProject, createDefaultProject, findNode, findParent, walk, nextUniqueId } from './ui/authoring.js'
+import { createDefaultClientTemplateProject, createDefaultProject, findNode, findParent, sanitizeNode, walk, nextUniqueId } from './ui/authoring.js'
 import {
   startPlay,
   stepPlay,
@@ -472,41 +473,17 @@ export function createStudio(seed, options = {}) {
     return out
   }
 
-  function factoryFingerprint(project) {
-    const rows = []
-    walk(project.root, (node) => {
-      if (node.kind === 'server-container') return
-      rows.push(JSON.stringify({
-        kind: node.kind,
-        guid: node.guid,
-        name: node.name,
-        text: node.text ?? null,
-        imageId: node.imageId ?? null,
-        imageSource: node.imageSource ?? null,
-        imageType: node.imageType ?? null,
-        fontSize: node.fontSize ?? null,
-        adaptiveFontSize: node.adaptiveFontSize ?? null,
-        minimumFontSize: node.minimumFontSize ?? null,
-        fontColor: node.fontColor ?? null,
-        bgColor: node.bgColor ?? null,
-        imageColor: node.imageColor ?? null,
-        fillType: node.fillType ?? null,
-        fillAmount: node.fillAmount ?? null,
-        syncAllDevices: node.syncAllDevices !== false,
-        transformByPlatform: node.transformByPlatform || null,
-      }))
-    })
-    return rows.join('/')
+  // 用与导入同一条 sanitize 链路比较整棵树。过去用字段白名单拼指纹，只改了
+  // 清单外属性的模板（如按钮 interactable、可见性）会被当成出厂默认，在
+  // 「资产包 GIA（已改动项）」里被静默省略，导出的包就少了这个模板。
+  const factoryRoots = {
+    client: sanitizeNode(createDefaultClientTemplateProject().root),
+    server: sanitizeNode(createDefaultProject().root),
   }
 
-  const FACTORY_CLIENT_FINGERPRINT = factoryFingerprint(createDefaultClientTemplateProject())
-  const FACTORY_SERVER_FINGERPRINT = factoryFingerprint(createDefaultProject())
-
   function isFactoryDefaultProject(project) {
-    const fingerprint = factoryFingerprint(project)
-    return project.meta?.assetType === CLIENT_ASSET
-      ? fingerprint === FACTORY_CLIENT_FINGERPRINT
-      : fingerprint === FACTORY_SERVER_FINGERPRINT
+    // 两侧都走 sanitize，读回存档后比较结果一致。
+    return isDeepStrictEqual(sanitizeNode(project.root), factoryRoots[assetKey(project.meta?.assetType)])
   }
 
   function safeFilePart(name, fallback) {
@@ -669,7 +646,12 @@ export function createStudio(seed, options = {}) {
   function setControlGuid(op) {
     const project = checkRevision(op)
     const node = findNode(project.root, op.id ?? project.selectedId)
-    if (!node || node.kind === 'server-container') throw new Error('仅客户端控件或客户端控件模板允许修改索引')
+    if (!node) throw new Error('控件不存在，请重新选择后修改索引')
+    // 服务端资产有真实的 GIA 容器；客户端资产那个持有者只是编辑根，
+    // 没有可导出的控件身份，不能改号。
+    if (node.kind === 'server-container' && activeAssetType !== SERVER_ASSET) {
+      throw new Error('客户端模板列表根节点不是真实控件，不能修改索引')
+    }
     const guid = controlGuid(op.guid)
     if (!isValidGuid(guid)) throw new Error('控件索引必须是 1073741824–1077936127 范围内的整数')
     controlGuid(node.guid)
