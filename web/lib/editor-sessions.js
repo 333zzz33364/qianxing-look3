@@ -1,11 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { SimulatorController } from 'qxqy-studio/host/controller'
 import { resolveWorkspaceFile, resolveWorkspaceOutput } from 'qxqy-studio/host/workspace'
 import { archivePathKey, remapArchivePath } from '../../studio/host/archive-management.js'
 import { readRenderSettings, writeRenderSettings } from '../../studio/host/render-settings.js'
+import { readGilFile } from 'qxqy-studio/gil'
+import { gilToArchive } from 'qxqy-studio/gil/archive'
 
-const ACTIONS = new Set(['get', 'patch', 'look2', 'transaction', 'history', 'template', 'image-url', 'import', 'export', 'export-list', 'export-preview', 'archives', 'archive-manage', 'load-archive', 'delete-archive', 'reveal-archive', 'save', 'play', 'script-sync', 'script-sync-apply', 'image-refresh', 'render-settings'])
+const ACTIONS = new Set(['get', 'patch', 'look2', 'transaction', 'history', 'template', 'image-url', 'import', 'export', 'export-list', 'export-preview', 'archives', 'archive-manage', 'load-archive', 'delete-archive', 'reveal-archive', 'save', 'play', 'script-sync', 'script-sync-apply', 'image-refresh', 'render-settings', 'gil-preview'])
 const stamp = path => createHash('sha256').update(readFileSync(path)).digest('hex')
 
 // One trusted operator, with independent editor tabs and their play windows.
@@ -51,6 +54,18 @@ export class EditorSessions {
     return controller.exclusive(async () => {
       if (action === 'get') return this.snapshot(row)
       if (action === 'render-settings') return body.maskContour ? writeRenderSettings({ maskContour: body.maskContour }) : readRenderSettings()
+      if (action === 'gil-preview') {
+        // 只读预览：把 .gil 的界面控件组翻成 look3 存档 JSON 落盘，再让前端走正常的 load-archive 打开。
+        const source = resolveWorkspaceFile(this.workspace, body.path)
+        const parsed = readGilFile(source)
+        const name = basename(String(body.path)).replace(/\.(gil|gia|gir|gip|gic)$/i, '')
+        const relative = `预览/${name}.gil预览.json`
+        const target = resolveWorkspaceOutput(this.workspace, relative)
+        const archive = gilToArchive(parsed, { name: `${name}（只读预览）`, sourceFile: String(body.path) })
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, JSON.stringify(archive, null, 2) + '\n', 'utf8')
+        return { path: relative.replaceAll('\\', '/'), controls: parsed.ui.count, levelName: parsed.summary.levelName, source: String(body.path) }
+      }
       if (action === 'image-refresh') {
         await controller.imageAssets.refresh(body.imageId, { imageSource: body.imageSource })
         return { imageId: body.imageId, imageSource: body.imageSource || 'StaticReference', refreshed: true }

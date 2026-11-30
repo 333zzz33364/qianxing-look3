@@ -494,6 +494,8 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const [archiveManageName, setArchiveManageName] = React.useState('')
     const [archiveManageError, setArchiveManageError] = React.useState('')
     const [archiveManageBusy, setArchiveManageBusy] = React.useState(false)
+  const [gilPath, setGilPath] = React.useState('')
+  const [gilBusy, setGilBusy] = React.useState(false)
     const [draft, setDraft] = React.useState(null)
     const [showWorkspace, setShowWorkspace] = React.useState(false)
     const [renderSettings, setRenderSettings] = React.useState({ maskContour: 'geometry' })
@@ -1325,6 +1327,22 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       abortPsdImport()
       try { await beforeAction(); const result = await run(() => api(sessionId, 'load-archive', { path }), 'load'); await draftCacheRef.current?.clear().catch(() => {}); localStorage.removeItem(`look2-draft:${sessionId}`); setDraft(null); accept(result.snapshot); setFilePath(path); setSelectedArchive(path); const folder = archivePath(path).split('/').slice(0, -1).join('/'); if (workspaces.some(item => archivePath(item.path) === folder)) setWorkspacePath(folder); resetTimelineUi(); setMessage(`已加载 ${path}`); setShowWorkspace(false) }
       catch (reason) { setError(String(reason.message || reason)) }
+    }
+    // .gil 只读预览：服务端把界面控件组翻成存档 JSON，这里再走正常的 load 打开；不写回 .gil。
+    async function previewGil() {
+      const path = gilPath.trim()
+      if (!path || gilBusy) return
+      if (stopIfLocked()) return
+      setGilBusy(true)
+      try {
+        await beforeAction()
+        const result = await run(() => api(sessionId, 'gil-preview', { path }), '转 .gil 预览')
+        await load(result.path)
+        setMessage(`已从 ${path} 生成只读预览（${result.controls} 个控件）`)
+        refreshArchives()
+      } catch (reason) {
+        setError(String(reason?.message || reason))
+      } finally { setGilBusy(false) }
     }
     async function revealArchive(path) {
       if (!path) return
@@ -3102,7 +3120,10 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
           if (!archivesForWorkspace(archives, next, showTestArchives).some(entry => entry.path === selectedArchive)) setSelectedArchive('')
         } }, workspaces.map(item => h('option', { key: item.path, value: item.path }, item.name))),
         h('button', { onClick: () => openArchiveManage('create-workspace') }, '新建工作区'),
-        h('button', { disabled: !workspacePath, onClick: () => openArchiveManage('rename-workspace') }, '工作区改名')),
+        h('button', { disabled: !workspacePath, onClick: () => openArchiveManage('rename-workspace') }, '工作区改名'),
+        h('span', { style: { opacity: .72 } }, '.gil 只读预览'),
+        h('input', { className: 'file-name', type: 'text', 'aria-label': '.gil 存档路径', placeholder: '工作区内相对路径，例如 存档解析/控件对照/1.gil', value: gilPath, onChange: event => setGilPath(event.target.value), style: { minWidth: 240 } }),
+        h('button', { disabled: gilBusy || !gilPath.trim(), title: '把 .gil 的界面控件组翻成只读存档打开，不写回原文件', onClick: () => void previewGil() }, gilBusy ? '转换中…' : '打开 .gil 预览')),
       h('div', { className: 'look2-workspace-row look2-archive-row' },
         h('span', null, '存档'),
         h('select', { className: 'look2-archive-select', 'aria-label': '工作区存档列表', value: selectedArchive, onChange: event => setSelectedArchive(event.target.value) },

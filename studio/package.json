@@ -22,7 +22,9 @@
     "./gia/inspect": "./gia/inspect.js",
     "./gil": "./gil/index.js",
     "./gil/scene": "./gil/scene.js",
-    "./gil/graph": "./gil/graph.js"
+    "./gil/graph": "./gil/graph.js",
+    "./gil/archive": "./gil/archive.js",
+    "./gil/authoring": "./gil/authoring.js"
   },
   "files": [
     "index.js",
