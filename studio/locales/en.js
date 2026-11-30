@@ -44,4 +44,5 @@ export const EN = Object.freeze({
   '导出 GIA': 'Export GIA',
   '正在加载…': 'Loading…',
   '导出当前客户端控件及其子树': 'Export this client control and its subtree',
+  'AI或其他进程开启了试玩，本试玩自动退出': 'The AI or another window started this playtest; this view has exited',
 })

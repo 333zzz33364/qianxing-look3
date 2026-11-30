@@ -54,6 +54,23 @@ Runtime 控件内部保留 Lua `EnumItem` 身份；[`play/session.js`](play/sess
 - 回归证据：[`test/text-alignment.test.mjs`](test/text-alignment.test.mjs) 实际执行 Lua 的 Middle→Right/Bottom 赋值，检查 Runtime 读回、scene / paint 名称、仅对齐变化的增量补丁、PNG 白色字形像素范围和真实 Pixi Text 的 anchor / 位置。2026-09-08 在 Windows x64 / Node.js 22.23.2、`@napi-rs/canvas` 0.1.100 和 Pixi 8.20.0 本地运行 `node --test studio/test/text-alignment.test.mjs`（模拟器仓库根）3/3 通过；`evidence_source=observed`，运行端 `simulator`，`device_status=not_required`（本条只关闭模拟器表示转换缺陷）。
 - 未覆盖范围：Pixi 回归使用其真实容器/文字对象与生产适配器，未启动浏览器 WebGL；不证明浏览器 GPU 字形栅格或千星真机像素一致。本次没有新增真机观察。
 
+## 试玩由页面逐帧驱动
+
+页面可见且处于试玩视图时，[`play/browser-session.js`](play/browser-session.js) 每次到期的显示刷新（`requestAnimationFrame`）发一个 `frame`；Worker 以两次刷新的实测间隔为 dt 推进一次 Lua，再返回场景增量，与 Unity `Update`、真机 `OnUpdate(dt)` 一致：每个 Lua 帧正好显示一次，卡顿只增大下一帧 dt，不补发多步。
+
+- dt 上限 1/3 秒，取 Unity `maximumDeltaTime` 默认值；这是模拟器策略，真机上限未知。
+- 同一时刻只保留一个在途帧请求；目标 30/60 FPS 按截止时间落到最近一次刷新，最多提前 4 ms，高刷新率屏不会因取整掉帧。
+- 旧 generation 的结果不能覆盖新会话。
+- 旧做法是“Worker 定时器 + 浏览器定时轮询”：Windows 上 Node 的 33 ms 定时器约 47 ms 才触发一次，与浏览器 33 ms 轮询互相采样，flappy 上约 27% 的画面更新推进了 0 帧或 2 帧。
+
+驱动权是 [`host/worker.js`](host/worker.js) 里的单一租约：页面带自己的 `driverId` 调用 `start`、`device` 或 `attach` 即可接管，不带 `driverId` 的工具 `start`/`device`/`step`/`runCase` 也会接管。失去驱动权的页面此后任何请求只得到 `{ preempted: true }`，既不能推进、输入，也不能停止新所有者的试玩，界面提示「AI或其他进程开启了试玩，本试玩自动退出」，只能重新开始再次接管。`get`、截图、`key`、`pointer`、`click` 不改变驱动权。
+
+页面隐藏或离开试玩视图时发送 `release`，Lua 改由 Worker 定时器继续推进；页面超过 1 秒没有发帧（崩溃或冻结）同样交回 Worker，与 PC 客户端后台照常运行一致。隐藏期间每分钟发一次 `release` 心跳，避免 Web 编辑器把无请求超过 15 分钟的 Worker 当作闲置清理，也让被抢占的隐藏页面得知已被接管。回到前台后首帧 dt 为一个目标帧间隔，Worker 已推进的时间不重复计入。没有页面驱动时，`get` 会先把 Worker 时钟追到当前时间。
+
+回放边界：用例仍按固定 dt 重放；由页面驱动保存的用例，输入事件按录制时间落到固定步长网格，重放的逐帧 Lua 状态不保证与录制时一致。
+
+回归：`test/browser-session.test.mjs`（帧节奏、在途合并、隐藏交接、抢占退出）、`test/play-driver.test.mjs`（Worker 租约、接管、后台时钟）；模拟器合成场景，不构成真机帧率契约。
+
 ## 图片填充渲染边界
 
 Lua 调用图片的 `SetFillHorizontal`、`SetFillVertical`、`SetFillRadial90`、`SetFillRadial180`、`SetFillRadial360` 后，试玩画面和试玩 PNG 截图会显示对应填充。不需要在检视器打开开关。直接修改 `fillType`、方向/起点字段也会更新画面，`fillAmount` 可以用 Tween 变化。`0` 不画图片，`1` 显示整图；`SetFillUnused()` 取消进度裁切。

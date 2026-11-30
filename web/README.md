@@ -13,6 +13,8 @@ node web/dist/server.js --workspace ./look3-workspace --port 4260
 
 `POST /api/play` 与 `/editor/api/play` 使用 `{ "action": "start", "args": { ... } }` 启动试玩。`args` 可选 `asset: "server" | "client"`、`templateRootId`、`animationId` 和 `expectedRevision`，也可传 `canvasId`、`playerCount`、`viewPlayerIndex`。省略 `asset` 时沿用工程现有自动分流；显式 `server` 运行完整服务端界面，显式 `client` 运行当前客户端模板或 `templateRootId` 指定的模板。`templateRootId` 只用于 `client`，`animationId` 可指定客户端模板实例的启动动画。`expectedRevision` 必须是当前工程版本，冲突会在替换运行 Worker 前返回。
 
+试玩页可见时由页面逐帧驱动 Lua（`frame`，目标 30/60 FPS，dt 取实测间隔）；页面隐藏或离开试玩视图后由 Worker 继续推进（`release`），同一试玩只允许一个页面驱动，新页面 `attach`/`start` 接管后旧页面只收到 `preempted` 并提示退出。宿主闲置清理按请求计数，隐藏页面每分钟发一次 `release` 心跳续期。规则见 [`studio/README.md`](../studio/README.md#试玩由页面逐帧驱动)。
+
 参数：`--workspace <dir>`、`--file <工作区相对路径>`、`--host <host>`、`--port <port>`、`--open`。工作区默认取 `QXQY_WORKSPACE` 或当前目录，监听默认 `127.0.0.1:4260`。代码更新后重启服务以载入新宿主实现。
 
 图片目录和素材通过同源 `/look2-assets/` 访问参考站源。缓存默认在工作区 `.look2-image-cache/`，可设置 `LOOK2_ASSET_CACHE`；`LOOK2_IMAGE_PROXY` 可指定素材代理，继而读取 HTTPS_PROXY / HTTP_PROXY，直连失败时尝试本机 65532 代理。网址导入图片保存为工程内数据，避免重开依赖原网址。图元与 PSD Worker 都由服务提供，无需外部 Worker CDN。
