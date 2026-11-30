@@ -6,7 +6,7 @@
 
 图片控件选择图片源并填入白名单 `imageId` 后，编辑器画布、Pixi 试玩和 Host PNG 截图均可显示对应素材。首次实际使用时按需下载，重启后直接读取磁盘缓存，已缓存素材可离线使用。未知来源/ID 不发网络请求，下载失败保留占位。
 
-- **静态引用 `StaticReference`**：素材源 `https://oss.070077.xyz/images/`。`studio/assets/catalog.js` 固定了 2026-10-02 核对的 `data.json` 非空条目；1,543 个目录 ID 中 1,522 个有路径，`100001–100006` 仍走图元代理，其余 1,516 个远程 ID 请求 `sprite/<id>.png` 与 `border/<id>.json`。
+- **静态引用 `StaticReference`**：`studio/assets/catalog.js` 固定[素材源清单](https://oss.070077.xyz/images/data.json)的 1,543 个非空条目（2026-11-21 快照）；`100001–100006` 走图元代理，其余 1,537 个 ID 按需请求同源 `sprite/<id>.png` 与 `border/<id>.json`。
 - **元件 `Prefab`**：素材源 `https://oss.070077.xyz/prefabs/`。`studio/assets/prefab-catalog.js` 固定 2026-10-11 核对的 `data.json`（schemaVersion 2、dataVersion 7.1.0）。2,727 个条目中 2,720 个有图片，7 个空条目排除；仅请求 `sprite/<id>.png`，不请求 border JSON。`10003004` 与 `10008001` 为 128×128，其余为 256×256。目录明确 `rendering.imageSource=Prefab`、`idVariableType=PrefabId`；该信息属于素材提供方清单，不是新的真机证据。
 - 不接受存档传入任意 URL，不在启动时下载远程清单，也不会全量下载白名单素材。更新白名单需重新核对目录并修改源文件。
 - 选中远程图片，在属性面板点击 **「↻ 重新下载此素材」** 可重新请求源文件并替换缓存。刷新失败保留之前的可用文件；刷新不会扩充 ID 白名单。
@@ -48,7 +48,7 @@ Web、MCP、DSH 使用同一套 `ImageAssetStore`，同一系统用户默认共�
 
 静态 PNG 按元数据的 `m_Rect` 还原逻辑宽高，用 `m_RD.textureRectOffset` 恢复左下方向的透明留白。独立 PNG 不再按图集中 `textureRect.x/y` 二次裁切；浮点裁切边界按最近整数像素取整。已是完整逻辑尺寸的 PNG 保留原画布。尺寸不匹配、超大图和非 `None` 的 packingRotation 明确失败，避免静默画错。元件 PNG 校验清单尺寸后保留原图透明边界，不套用静态图片的裁切规则。
 
-这是素材提供方数据驱动的**模拟器预览策略**。支持控件尺寸/旋转、原图 alpha、`imageColor` RGB 乘色/alpha，以及水平和垂直填充。基础／九切片拉伸见下节；图元和素材透明轮廓、反转与软边见 [图片遮罩](control-support.md#图片遮罩与羽化)。径向填充、材质及动效未在此处扩展，不据此推断真机视觉一致。
+这是素材提供方数据驱动的**模拟器预览策略**。支持控件尺寸/旋转、原图 alpha、`imageColor` RGB 乘色/alpha，以及水平和垂直填充；径向效果见 [Lua 试玩填充](../README.md#图片填充渲染边界)。基础／九切片拉伸见下节；图元和素材透明轮廓、反转与软边见 [图片遮罩](control-support.md#图片遮罩与羽化)。不据此推断真机视觉一致。
 
 网络和解码在宿主/显示层，Lua Worker 与存档不携带图片字节。Pixi 异步加载完成后主动重绘，静态或暂停场景也能更新；删除/换来源/换 ID 后丢弃过期结果，纹理按来源+ID 共用并在不再使用时释放。只有来源变化也会触发增量场景更新。编辑器图片使用 Canvas2D 乘色。Host 截图先冻结当前快照，再有界等待资源准备，不调用 step；失败项通过截图元数据 `assetWarnings` 返回来源、ID 与错误，并使用占位。
 
@@ -87,7 +87,9 @@ image.imageType = Enum.ImageType.Basic
 image.imageType = Enum.ImageType.Stretch
 ```
 
-**Lua 兼容边界：** Runtime 不联网，也不以异步加载结果决定脚本字段是否存在。Studio 对远程静态图片白名单接受 Basic/Stretch 选择请求，类型未指定时读回 Stretch；三种渲染端根据实际边界统一解析，不支持切片的图片即使收到 Stretch 仍按基础绘制。这一请求层策略不证明该 ID 的真机 `imageType` 可写。基础图元 100001–100006、Prefab 与其他未知来源仍保留此前的字段不可写行为。正式脚本对未实机确认的素材继续用 `pcall`；直接使用独立 Runtime 时需注入 `canSelectImageType` 策略。
+**Lua 策略：** Studio 对静态引用白名单中非基础图元维持 `Basic` / `Stretch` 读写；预置控件当前使用 `100001` 时也可读写，使用 `100002` 时只开放已验证的读取（包括换图前后按当前素材判定）。其余基础图元、模板动态实例上的基础图元、Prefab 和其他未知来源维持原有限制。字段不依赖联网或边框。可读但未指定类型时，Lua 读 `Basic`（GIA 的默认值）；编辑器和渲染端对未指定的类型仍按素材边框自动选择。Lua `SetImage` 在受支持素材间保留已指定的 `Basic`；未验证的 `Stretch` 起点换图维持模拟器原有的清除策略。直接使用独立 Runtime 时，可注入 `imageTypeAccess(id, source, fromTemplate)` 并返回 `'rw'`、`'ro'` 或 `null`；缺省不开字段，旧 `canSelectImageType` 仍可用于注入可读写条件。
+
+**真机证据与边界：** 完整知识工作区 `probes/image-transform-type/device-20261121.md` 的 PC 回传中，预置 `106030`、`101019`、`100001` 都能读写，使用 `SetImage` 换到这三种素材后，写入前读 `Basic`，写入后读回 `Stretch`。`101019` 无边框，`100001` 为基础矩形，类型变更都未见外观差异。用户报告原生编辑器不开放这两种素材的拉伸；这不影响 Lua 字段。换图起点均为 `Basic`，不能分辨保留还是重置；也未验证新版模板动态实例或其他来源。
 
 ### 元数据缓存与旧版本兼容
 

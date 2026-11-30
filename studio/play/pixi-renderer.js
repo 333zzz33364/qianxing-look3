@@ -462,8 +462,10 @@ export class PixiPlayRenderer {
       sprite.alpha = color.alpha
       const fill = imageFillSpec(item, width, height)
       const fillPoints = fill && imageFillPolygon(fill)
+      // Linear fills clip even at full progress; a complete radial fill needs none.
+      const clipped = fill && !(fill.kind === 'radial' && fill.amount >= 1)
       sprite.visible = width > 0 && height > 0 && (!fill || fillPoints.length >= 3)
-      if (fill && sprite.visible) {
+      if (clipped && sprite.visible) {
         const clip = new Graphics().poly(fillPoints.flatMap(point => [point.x, point.y])).fill(0xffffff)
         sprite.mask = clip
         visual.addChild(clip)
@@ -490,7 +492,8 @@ export class PixiPlayRenderer {
       }
       const fill = imageFillSpec(item, width, height)
       const fillPoints = fill && imageFillPolygon(fill)
-      if (fill) {
+      const clipped = fill && !(fill.kind === 'radial' && fill.amount >= 1)
+      if (clipped) {
         // A zero-size Graphics mask has no geometry; hide the image explicitly
         // so all rendering backends agree that amount zero is empty.
         graphic.visible = fillPoints.length >= 3

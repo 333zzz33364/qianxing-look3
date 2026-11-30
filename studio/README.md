@@ -56,13 +56,15 @@ Runtime 控件内部保留 Lua `EnumItem` 身份；[`play/session.js`](play/sess
 
 ## 图片填充渲染边界
 
-2026-09-08 已补齐 PNG / Pixi 试玩的水平与垂直填充。Runtime 保留原有正式字段与方法；[`play/session.js`](play/session.js) 的 compact paint / scene 投影 `fillType`、水平/垂直方向枚举 `Name` 和 `fillAmount`，并纳入 scene fingerprint / Pixi visual key。[`play/image-fill.js`](play/image-fill.js) 统一计算图片本地坐标中的矩形裁切：Horizontal 从 Left/Right 开始，Vertical 从 Top/Bottom 开始；0 不绘制，0.5 保留对应半边，1 完整，Unused 取消裁切。PNG 保存/恢复每项绘制状态，Pixi 只遮罩图片自身图元，不裁切其子控件；裁切随图元一起旋转/缩放。
+Lua 调用图片的 `SetFillHorizontal`、`SetFillVertical`、`SetFillRadial90`、`SetFillRadial180`、`SetFillRadial360` 后，试玩画面和试玩 PNG 截图会显示对应填充。不需要在检视器打开开关。直接修改 `fillType`、方向/起点字段也会更新画面，`fillAmount` 可以用 Tween 变化。`0` 不画图片，`1` 显示整图；`SetFillUnused()` 取消进度裁切。
 
-修复前最小观察：白色圆形代理图片 `100002` 执行 `SetFillVertical(Enum.ImageFillVerticalType.Top, 0.25)`，Runtime 读回为 `Vertical / Top / 0.25` 且无 mount error，但 scene / paint 未携带 `fillAmount`，PNG 与调用 `SetFillUnused()` 后逐字节相同。原因为场景投影和两个渲染器均漏掉填充，不能据此判定千星图片不支持填充。
+径向效果按 [Miliastra-image-editor-webui `2b8ced9` 的 `maskPreview.ts`](https://github.com/1475505/Miliastra-image-editor-webui/blob/2b8ced9595773ebbfc2dbc1d2f723ee5379abce8/frontend/src/maskPreview.ts#L78-L117) 对齐：90° 从所选角、180° 从所选边的中点、360° 从图片中心朝所选边开始，均顺时针。`play/image-fill.js` 在图片局部坐标求裁切区域，试玩 Pixi 和 PNG 共用。填充随图片变换，只裁图片本身，不改变子控件、点击范围或遮罩轮廓。编辑画布不执行 Lua，检视器、存档和 GIA 编解码规则不变。
 
-独立回归依据：本地 [API 加工稿](../../knowledge/guide/Lua客户端UI脚本API.md) 的水平/垂直方法、方向定义与进度字段，加上手写矩形几何预期。[`test/image-fill.test.mjs`](test/image-fill.test.mjs) 实际执行 Lua，对 240×160 画布中心的 100×80 图片检查四方向 × 0/0.5/1 的四象限固定像素和 Pixi mask bounds；另验 Unused、仅 fill 变化的补丁、枚举读回、圆形保持原半径、父节点旋转及子控件不被裁切。预期坐标不由待测裁切函数或截图生成。
+2026-09-08 已补齐 PNG / Pixi 试玩的水平与垂直填充；[`play/session.js`](play/session.js) 的 compact paint / scene 投影 `fillType`、方向枚举 `Name` 与 `fillAmount`，并纳入 scene fingerprint / Pixi visual key。PNG 保存/恢复每项绘制状态，Pixi 只遮罩图片自身图元，不裁切其子控件；裁切随图元一起旋转/缩放。
 
-证据范围：2026-09-08，Windows x64 / Node.js 22.23.2 / `@napi-rs/canvas` 0.1.100 / Pixi 8.20.0；填充定向回归 5/5、Studio `npm test` 93/93 通过。`evidence_source=observed`，运行端 `simulator`，`device_status=not_required`（本条关闭模拟器水平/垂直填充缺陷）。Pixi 使用真实 Graphics/mask 对象，未运行浏览器 GPU 像素测试；本轮没有真机验证。径向 90/180/360 填充仍未实现；超出 0–1 的有限进度按可见范围截断、缺失/非有限进度按完整代理显示，是模拟器策略。千星具体图片资产的填充条件仍需按既有证据判断，未验条件保持 `pending`。
+修复前最小观察：白色圆形代理图片 `100002` 执行 `SetFillVertical(Enum.ImageFillVerticalType.Top, 0.25)`，Runtime 读回为 `Vertical / Top / 0.25` 且无 mount error，但 scene / paint 未携带 `fillAmount`，PNG 与调用 `SetFillUnused()` 后逐字节相同。
+
+回归：`test/image-fill.test.mjs` 在 Lua VM 中调用填充、变更起点、驱动 Tween，检查增量与 PNG 像素；`web/test/image-mask-browser.test.mjs` 在 Edge 验证 WebGL 裁切、拉伸素材和反向遮罩组合。结果为 `observed / simulator`，对应真机径向像素效果仍待验证（`device_status=pending`）。超出 0–1 的有限进度按可见范围截断、缺失/非有限进度按完整代理显示，是模拟器策略。
 
 ## 浏览器图形缓存
 

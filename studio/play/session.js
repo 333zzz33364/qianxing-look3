@@ -18,7 +18,7 @@ import { textLayout } from './text-layout.js'
 import { rectClipPolygon, scrollBarGeometry } from './scroll-geometry.js'
 import { audioDuration } from '../assets/audio-catalog.js'
 import { uiVfxAsset } from '../assets/ui-vfx-catalog.js'
-import { imageSourceName, canSelectImageType } from '../assets/catalog.js'
+import { imageSourceName, imageTypeAccess } from '../assets/catalog.js'
 import { centerMaskMatrix, imageMaskSpec } from './image-mask.js'
 import { randomUUID } from 'node:crypto'
 import { KEY_HINT_DEVICES, keyHintCode, resolveKeyHint } from '../key-hints.js'
@@ -185,7 +185,7 @@ function createPlayerRuntime(compiled, templateBundle, scripts, language) {
     canvasHeight: compiled.canvasHeight,
     device: compiled.device,
     audioDuration,
-    canSelectImageType,
+    imageTypeAccess,
     ...(language ? { language } : {}),
   })
   rt.keyHintDevice = compiled.keyHintDevice
