@@ -100,6 +100,14 @@ export function formatGilReport(result, { treeLimit = 200, scriptLimit = 20, gra
       lines.push(`  #${graph.index} ${graph.name || '(无名)'} · ${graph.nodeCount} 节点`)
     }
     if (result.graphs.graphs > graphLimit) lines.push(`  …（还有 ${result.graphs.graphs - graphLimit} 张）`)
+    const biggest = (result.graphDetails ?? []).slice().sort((a, b) => b.nodeCount - a.nodeCount)[0]
+    if (biggest?.nodes?.length) {
+      const sample = biggest.nodes.slice(0, 3).map((node) => {
+        const label = node.typeName || `类型 ${node.typeId ?? '?'}`
+        return `${label}(${node.x ?? '?'}, ${node.y ?? '?'})`
+      })
+      lines.push(`  ${biggest.name || '(无名)'} 的前几个节点：${sample.join(' | ')}`)
+    }
     if (result.graphs.top.length) {
       lines.push(`  节点最多的：${result.graphs.top.map((item) => `${item.name || '(无名)'}×${item.nodes}`).join(' | ')}`)
     }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { SimulatorController } from './lib/controller.js'
 import { agentPlayArgs } from 'qxqy-studio/play/audio-policy'
 import { inspectGia } from 'qxqy-studio/gia/inspect'
@@ -269,7 +270,10 @@ async function callTool(name, args = {}, signal) {
   }
   if (name === 'look3_gil_inspect') {
     let typeTable = null
-    if (args.typeTable) typeTable = JSON.parse(readFileSync(resolveWorkspaceFile(workspaceRoot, args.typeTable), 'utf8'))
+    const tablePath = args.typeTable
+      ? resolveWorkspaceFile(workspaceRoot, args.typeTable)
+      : ["存档解析/工具/节点类型表.json","tools/节点类型表.json"].map((relative) => join(workspaceRoot, relative)).find((file) => existsSync(file)) ?? null
+    if (tablePath) typeTable = JSON.parse(readFileSync(tablePath, 'utf8'))
     const result = readGilFile(resolveWorkspaceFile(workspaceRoot, args.path), {
       includeScripts: Boolean(args.scripts),
       includeScene: Boolean(args.scene),

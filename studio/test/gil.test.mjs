@@ -178,6 +178,7 @@ test('describe: scene and graphs join the opening screen when asked', () => {
   assert.match(text, new RegExp(`实体（前几个）：`))
   assert.match(text, new RegExp(`箱子 <${TEMPLATE_NAME}> @\\(10\\.0, 20\\.0\\) 1 图`))
   assert.match(text, /节点图：1 张 · 节点 2/)
+  assert.match(text, /测试图 的前几个节点：类型 200001/)
   assert.match(text, /#0 测试图 · 2 节点/)
 })
 

@@ -496,7 +496,9 @@ function registerTools(ctx, registry) {
     async execute(args, exec) {
       const workspace = sessionWorkspace(exec)
       const file = resolveWorkspaceFile(workspace, args.path)
-      const typeTablePath = args.typeTable ? resolveWorkspaceFile(workspace, args.typeTable) : null
+      const typeTablePath = args.typeTable
+        ? resolveWorkspaceFile(workspace, args.typeTable)
+        : ["存档解析/工具/节点类型表.json","tools/节点类型表.json"].map((relative) => join(workspace, relative)).find((file) => existsSync(file)) ?? null
       const raw = typeTablePath ? JSON.parse(readFileSync(typeTablePath, 'utf8')) : null
       const result = readGilFile(file, {
         includeScripts: Boolean(args.scripts),

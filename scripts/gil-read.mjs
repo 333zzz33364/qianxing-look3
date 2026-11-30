@@ -9,7 +9,7 @@
 //
 // --type-table 只用来给节点类型补中文名；不给就只显示类型 id。
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { readGilFile, formatGilReport } from '../studio/gil/index.js'
 import { gilToArchive } from '../studio/gil/archive.js'
@@ -32,7 +32,9 @@ if (!file) {
 }
 
 let typeTable = null
-const typeTablePath = valueOf('type-table')
+// 没显式给表时，按工作区里的常见位置找一份；找不到就只显示类型编号。
+const guessTable = () => ["存档解析/工具/节点类型表.json","tools/节点类型表.json"].map((relative) => resolve(relative)).find((file) => existsSync(file)) ?? null
+const typeTablePath = valueOf('type-table') ?? guessTable()
 if (typeTablePath) {
   const raw = JSON.parse(readFileSync(resolve(typeTablePath), 'utf8'))
   // 官方表是 { table: { <id>: { cn } } }，也接受直接给 { <id>: { cn } }。
