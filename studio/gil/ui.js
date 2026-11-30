@@ -176,6 +176,7 @@ function readData(bytes) {
     platforms: null,
     transformKind: 'none',
     textbox: null,
+    imageId: null,
   }
   const value = fields.find((field) => field.wire === 2 && field.tag !== 503) ?? null
   if (value) {
@@ -208,6 +209,9 @@ function readData(bytes) {
           })
       }
     }
+    // 图片素材编号：503 → 31 → .2（组件 21 的行才有）
+    const imageBytes = takeBytes(detailFields, 31)?.value ?? null
+    if (imageBytes) row.imageId = takeVarint(parseFields(imageBytes), 2)?.value ?? null
     const textboxBytes = takeBytes(detailFields, 19)?.value ?? null
     if (textboxBytes) row.textbox = readTextBox(textboxBytes)
   }
@@ -268,6 +272,7 @@ function readWrapper(bytes, index) {
     platforms: transformRow?.platforms ?? null,
     transformKind: transformRow?.transformKind ?? 'none',
     textbox: dataRows.find((row) => row.textbox)?.textbox ?? null,
+    imageId: dataRows.find((row) => row.imageId != null)?.imageId ?? null,
     components,
   }
 }

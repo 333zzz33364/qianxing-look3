@@ -25,7 +25,7 @@ const platform = (index, transform) => Buffer.concat([
 ])
 
 // 一条 Data 行：501 组件编号、502 行 id、可选 oneof、可选 Details（13 变换 / 19 文本框）。
-const dataRow = (component, id, { name, builtinId, platforms, textbox } = {}) => {
+const dataRow = (component, id, { name, builtinId, platforms, textbox, imageId } = {}) => {
   const parts = [encodeField(501, 0, component), encodeField(502, 0, id)]
   if (name !== undefined) parts.push(encodeBytesField(12, encodeStringField(501, name)))
   if (builtinId !== undefined) parts.push(encodeBytesField(13, encodeField(501, 0, builtinId)))
@@ -34,6 +34,7 @@ const dataRow = (component, id, { name, builtinId, platforms, textbox } = {}) =>
     const list = Buffer.concat(platforms.map((item) => encodeBytesField(501, platform(item.index, item.transform))))
     details.push(encodeBytesField(13, encodeBytesField(12, list)))
   }
+  if (imageId !== undefined) details.push(encodeBytesField(31, encodeField(2, 0, imageId)))
   if (textbox) {
     const fields = [encodeField(502, 0, textbox.fontSize ?? 18)]
     if (textbox.text !== undefined) fields.push(encodeBytesField(505, encodeStringField(501, textbox.text)))
@@ -131,7 +132,7 @@ export function buildGil() {
       parent: 100,
       rows: [
         dataRow(2, 3, { name: '图标' }),
-        dataRow(21, 4),
+        dataRow(21, 4, { imageId: 110033 }),
         dataRow(1, 5, { platforms: [{ index: 0, transform: rect() }, { index: 1, transform: rect({ size: [120, 64] }) }] }),
       ],
     }),

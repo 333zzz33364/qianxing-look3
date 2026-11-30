@@ -161,6 +161,7 @@ node scripts/gil-read.mjs 存档解析/控件对照/1.gil --authoring 预览.jso
 - 类型映射：文本框→`textbox`（带字号与文案，文案为空时用控件名占位）、图片→`image`、交互按钮/自定义按钮/交互关闭按钮/订阅奇匠按钮→`button`、界面动效→`animation`、全屏界面动效→`fullscreen`，其余（面板/弹窗/计分板/计时器/进度条/消息队列/状态区/道具展示/自定义形状…）统一 `container`。
 - 几何按四平台换算（`.gil` 平台 0/1/2/3 ↔ `KEYBOARD`/`TOUCHSCREEN`/`CONTROLLER_CONSOLE`/`CONTROLLER_MOBILE`）；没有变换的控件按根容器处理（锚点撑满），免得出一个 0 尺寸方块。
 - 原名、组件编号与内置 HUD 编号写进 `node.meta`（`gilType` / `gilComponents` / `gilBuiltinId`），方便回查；`.gil` 里的控件 GUID 一并带过去。
+- 图片控件的素材编号取自 `Data.503.31.2`，写进 `imageId`（娃娃机实测 2,148 个图片控件里 2,124 个带编号，形如 100001 / 105226 / 110033）。本机没有对应素材时舞台显示占位框，编号不会丢。
 - 只读：脚本不挂载、`scriptMappingIds` 为空、不生成导出。要真机可导入的资产仍走原有的 GIA 导出。
 
 

@@ -55,6 +55,7 @@ test('ui: sections decode into a tree with parents, children, sizes and platform
   assert.equal(icon.type.conf, 'dict')
   assert.deepEqual(icon.size, { x: 120, y: 64 })
   assert.deepEqual(icon.platforms.map((platform) => platform.platform), [0, 1])
+  assert.equal(icon.imageId, 110033, '图片素材编号在 Data.503.31.2')
   assert.equal(icon.platforms[1].platformName, '触屏')
   assert.deepEqual(icon.platforms[1].rect.pivot, { x: 0.5, y: 0.5 })
   assert.equal(icon.transformKind, 'custom')
@@ -191,6 +192,7 @@ test('authoring: the control tree converts into a look3 project seed with per-pl
   const depth = container.children[0].children
   const icon = depth.find((node) => node.name === '图标')
   assert.equal(icon.kind, 'image')
+  assert.equal(icon.imageId, 110033)
   assert.deepEqual(icon.transformByPlatform.TOUCHSCREEN.size, { x: 120, y: 64 })
   assert.deepEqual(icon.transformByPlatform.KEYBOARD.anchorMax, { x: 1, y: 1 })
   assert.equal(icon.guid, 101)
