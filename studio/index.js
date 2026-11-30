@@ -39,9 +39,12 @@ import { collectClientNodes } from './gia/client-order.js'
 import { projectForSiteTemplate } from './look2/site-templates.js'
 import { scriptGuidSignature } from './control-guid-lua.js'
 import { clientExportChoices, prepareClientExport } from './gia/partial-export.js'
+import { describeGil, readGilFile, formatGilReport } from './gil/index.js'
 
 // 脚本与测试从 qxqy-studio 包入口直接消费这些 GIA 工具导出。
 export { exportGia, exportCombinedGia, importGia, inspectGia, validateGiaCompatibility, validateServerGiaCompatibility, exportScriptGia, importScriptGia, isScriptGia }
+// 整份关卡存档（.gil）只读打开：容器 → 规模 → 界面控件树 → 脚本清单。不做写回。
+export { describeGil, readGilFile, formatGilReport }
 
 const ENTITY_LABELS = {
   Level: '关卡',

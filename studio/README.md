@@ -118,4 +118,30 @@ Studio 全套96/96、Web全套2/2通过；原页面刷新接入后仍保留两�
 - 保留单元不参与编辑、预览和 UI 校验。它们的 GUID 会预先占用，新控件不会复用同一编号。
 - `validateGiaCompatibility` / `validateServerGiaCompatibility` 只校验本次生成的 UI 单元；保留单元在校验通过后追加，不会被「无法识别的非控件单元」拒绝。
 - 只读结构报告用 `gia/inspect.js`（CLI `scripts/inspect-gia.mjs`，DSH/MCP 工具 `look3_gia_inspect`）。它直接解析 wire 格式，不依赖 Authoring schema。
-- 边界：保留不等于支持。保留的节点图在编辑器内不可见、不可编辑，只保证字节一致；look3 仍不能读写整份关卡存档 `.gil`，也不能把节点图当可编辑图渲染。
+- 边界：保留不等于支持。保留的节点图在编辑器内不可见、不可编辑，只保证字节一致；整份关卡存档 `.gil` 现在只能**只读打开**（见下节），写回与节点图渲染仍未做。
+
+## 只读打开整份关卡存档 .gil
+
+`gil/` 直接解 wire 格式，不依赖 Authoring schema，也不做写回：
+
+| 文件 | 作用 |
+| --- | --- |
+| `gil/wire.js` | varint 与「tag + wire + 载荷」解析/重编码（GIL/GIA 共用的 protobuf-like 线格式） |
+| `gil/container.js` | 20 字节头（总长-4 / 版本 / 魔数 0x326 / 类型 / payload 长度）+ payload + 4 字节尾；头或尾不自洽直接报错。类型 1 gip / 2 gil / 3 gia / 4 gir / 5 gic |
+| `gil/ui.js` | 段 9 控件组 → 扁平条目 + 树（父级/子级/名字/四平台 RectTransform/文本框/组件编号）；类型按「命中的 match 最长」推断，带组件 3 的是内置 HUD |
+| `gil/scripts.js` | 段 50 脚本表 → id / 名字 / 路径 / 字节数 / 行数 / sha256，按需带源码 |
+
+入口：`describeGil(parseGil(buf))`、`readGilFile(path)`、`formatGilReport(result)`；CLI `node scripts/gil-read.mjs <存档.gil> [--scripts] [--json out.json] [--tree-limit N]`。
+
+已用真实存档核对（2026-11-30）：
+
+| 存档 | 体量 | 控件组 | 节点图单元 | 客户端脚本 | 耗时 |
+| --- | --- | --- | --- | --- | --- |
+| `存档解析/控件对照/1.gil` | 41 KB | 51（根 11） | 0 | 0 | 0.1 s |
+| `存档解析/驴马杀/驴马杀v41.60.gil` | 12.2 MB | 458（根 54） | 46 | 5 | 0.17 s |
+| `存档解析/娃娃机/娃娃11.21-2.gil` | 16.0 MB | 6,592（根 220） | 170 | 5 | 0.35 s |
+
+三份的控件组数、节点图数、脚本数都与 `存档解析/README.md` 记录的规模一致。回归用 `studio/test/gil-fixture.js` 现合成的存档（7 项），不读仓库外样本。
+
+口径：`size` 取「第一个给了宽高的平台」，键盘平台常常只有锚点，不能把它的空尺寸当全屏拉伸；平台 0（键盘）是 proto 默认值、存档里不写该字段；文本框的 505 是 `Wrapper.String`，外面还包一层 501，直接解码会把 wrapper 头当正文。
+

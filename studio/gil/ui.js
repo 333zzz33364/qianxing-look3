@@ -1,0 +1,331 @@
+// 段 9（界面控件组）→ 控件树。
+//
+// 结构（types/ui_control_group.proto）：
+//   段 9 = { 502 ContentWrapper × N }
+//   ContentWrapper = { 501 guid, 502 Info[], 503 children(packed), 504 parent, 505 Data[] }
+//   Data = { 501 组件编号, 502 组件 id, 11..19 之一（12 名字 / 13 内置编号 / …），503 Details{ 13 变换 | 19 文本框 } }
+//   变换 = { 11 内置 | 12 多平台{ 501 Platform[]{ 501 平台, 502 RectTransform } } }
+//   RectTransform = { 501 scale(Vector3) 502 anchorMin 503 anchorMax 504 offset 505 size 506 pivot }
+//   Vector3 用 tag 1/2/3，Vector2 用 501/502——两层编号不同，别混。
+//
+// 组件编号是「这条控件挂了哪些功能模块」，不互斥；类型靠「命中的 match 最长的那条规则」命名，
+// 带组件 3 的是引擎内置 HUD（值查 BUILTIN）。
+
+import { parseFields, readPackedVarints, takeBytes, takeVarint, decodeText } from './wire.js'
+import { sectionOf } from './container.js'
+
+export const PLATFORM_NAMES = ['键盘', '触屏', '手柄-主机', '手柄-移动端']
+
+export const COMPONENT_NAMES = {
+  1: '变换（四平台 RectTransform）',
+  2: '名字',
+  3: '内置控件编号',
+  4: '基础项（语义未确认）',
+  7: '交互按钮',
+  8: '弹窗',
+  9: '文本框',
+  10: '进度条',
+  11: '计时器',
+  12: '计分板',
+  13: '面板',
+  14: '面板附加',
+  15: '面板附加',
+  16: '面板附加',
+  18: '道具展示',
+  20: '关闭按钮标记',
+  21: '图片',
+  22: '界面动效',
+  23: '悬浮交互页',
+  24: '悬浮交互页附加',
+  25: '悬浮交互页附加',
+  26: '悬浮交互页附加',
+  27: '未确认（只出现在无名字的根条目上）',
+  28: '图文输入框',
+  33: '自定义按钮',
+  34: '自定义开关',
+  35: '自定义按钮附加',
+  36: '自定义开关附加',
+  37: '按钮类公共',
+  39: '全屏界面动效',
+  42: '关闭按钮附加',
+  47: '进度条附加',
+  51: '特殊数字',
+  53: '状态显示区',
+  54: '状态显示区附加',
+  55: '状态显示区附加',
+  56: '状态显示区附加',
+  57: '消息队列',
+  58: '消息队列附加',
+  59: '消息队列附加',
+  60: '消息队列附加',
+  61: '订阅奇匠按钮',
+  62: '客户端控件容器',
+  63: '自定义容器',
+  67: '自定义容器附加',
+  68: '网格变体',
+  73: '形状附加',
+  74: '形状附加',
+}
+
+export const BUILTIN_NAMES = {
+  1: '小地图',
+  2: '技能区',
+  3: '队伍信息',
+  4: '角色生命值条',
+  5: '摇杆',
+  6: '造物生命值条',
+  7: '退出按钮',
+  8: '语音',
+  9: '选项卡',
+  10: '聊天按钮',
+  11: '网络状态',
+  12: '挣扎按钮',
+  18: '语音聊天按钮',
+  19: '语音聊天提示队列',
+}
+
+// 规则来源：存档解析/控件对照/1.gil（编辑器里建的「控件字典」关卡，2026-11-22）。
+const TYPE_RULES = [
+  { match: [9], name: '文本框' },
+  { match: [21], name: '图片' },
+  { match: [22], name: '界面动效' },
+  { match: [39], name: '全屏界面动效' },
+  { match: [51], name: '特殊数字' },
+  { match: [7], name: '交互按钮' },
+  { match: [18], name: '道具展示' },
+  { match: [33, 35, 37], name: '自定义按钮' },
+  { match: [34, 36, 37], name: '自定义开关' },
+  { match: [20, 33, 35, 37, 42], name: '交互页关闭按钮' },
+  { match: [8], name: '弹窗' },
+  { match: [23, 24, 25, 26], name: '悬浮交互页' },
+  { match: [12], name: '计分板' },
+  { match: [11], name: '计时器' },
+  { match: [28], name: '图文输入框' },
+  { match: [53, 54, 55, 56], name: '状态显示区' },
+  { match: [57, 58, 59, 60], name: '消息队列' },
+  { match: [62], name: '客户端控件容器' },
+  { match: [61], name: '订阅奇匠按钮' },
+  { match: [13, 14, 15, 16], name: '面板' },
+  { match: [10, 47], name: '进度条' },
+  { match: [63, 67, 73, 74], name: '自定义形状（网格 + 描边/顶点色）', conf: 'infer' },
+  { match: [63, 67, 68], name: '自定义容器 / 网格变体', conf: 'infer' },
+  { match: [63, 67], name: '自定义容器', conf: 'infer' },
+].sort((a, b) => b.match.length - a.match.length)
+
+// 控件类型：内置 HUD 优先；否则取命中的最长规则；都不中就是空（表示这份存档里没见过）。
+export function controlType(components) {
+  const has = new Set(components.map((component) => component.component))
+  const builtinId = components.find((component) => component.component === 3 && component.builtinId != null)?.builtinId
+  if (builtinId != null) return { name: BUILTIN_NAMES[builtinId] ?? `内置控件 #${builtinId}`, conf: 'builtin', builtinId }
+  for (const rule of TYPE_RULES) {
+    if (rule.match.every((id) => has.has(id))) return { name: rule.name, conf: rule.conf ?? 'dict' }
+  }
+  return { name: '', conf: '', builtinId: null }
+}
+
+function readVector(bytes, tags) {
+  if (!bytes) return null
+  const fields = parseFields(bytes)
+  const pick = (tag) => {
+    const field = fields.find((item) => item.tag === tag && item.wire === 5)
+    return field ? Number(field.value.readFloatLE(0).toFixed(3)) : null
+  }
+  const values = tags.map(pick)
+  if (values.some((value) => value === null)) return null
+  return tags.length === 2 ? { x: values[0], y: values[1] } : { x: values[0], y: values[1], z: values[2] }
+}
+
+function readRect(bytes) {
+  const fields = parseFields(bytes)
+  const bytes5 = (tag) => takeBytes(fields, tag)?.value ?? null
+  return {
+    scale: readVector(bytes5(501), [1, 2, 3]),
+    anchorMin: readVector(bytes5(502), [501, 502]),
+    anchorMax: readVector(bytes5(503), [501, 502]),
+    offset: readVector(bytes5(504), [501, 502]),
+    size: readVector(bytes5(505), [501, 502]),
+    pivot: readVector(bytes5(506), [501, 502]),
+  }
+}
+
+function readTextBox(bytes) {
+  const fields = parseFields(bytes)
+  const fontSize = takeVarint(fields, 502)?.value ?? null
+  const wrapped = takeBytes(fields, 505)?.value ?? null
+  let text = null
+  if (wrapped) {
+    let raw = wrapped
+    // 505 是 Wrapper.String（外面再包一层 501），直接解码会把 wrapper 头当正文。
+    try {
+      const inner = takeBytes(parseFields(raw), 501)?.value ?? null
+      if (inner) raw = inner
+    } catch {}
+    text = decodeText(raw).replace(/\r\n/g, '\n')
+  }
+  return { fontSize, text }
+}
+
+function readData(bytes) {
+  const fields = parseFields(bytes)
+  const row = {
+    component: takeVarint(fields, 501)?.value ?? null,
+    id: takeVarint(fields, 502)?.value ?? null,
+    valueTag: null,
+    name: null,
+    builtinId: null,
+    platforms: null,
+    transformKind: 'none',
+    textbox: null,
+  }
+  const value = fields.find((field) => field.wire === 2 && field.tag !== 503) ?? null
+  if (value) {
+    row.valueTag = value.tag
+    if (value.tag === 12) {
+      const text = takeBytes(parseFields(value.value), 501)?.value ?? null
+      if (text) row.name = decodeText(text)
+    } else if (value.tag === 13) {
+      row.builtinId = takeVarint(parseFields(value.value), 501)?.value ?? null
+    }
+  }
+  const details = takeBytes(fields, 503)?.value ?? null
+  if (details) {
+    const detailFields = parseFields(details)
+    const transform = takeBytes(detailFields, 13)?.value ?? null
+    if (transform) {
+      const transformFields = parseFields(transform)
+      const multi = takeBytes(transformFields, 12)?.value ?? null
+      const builtinTransform = takeBytes(transformFields, 11)?.value ?? null
+      row.transformKind = builtinTransform ? 'builtin' : multi ? 'custom' : 'unknown'
+      if (multi) {
+        row.platforms = parseFields(multi)
+          .filter((field) => field.tag === 501 && field.wire === 2)
+          .map((field) => {
+            const platformFields = parseFields(field.value)
+            // 平台 0（键盘）是 proto 默认值，存档里不写这个字段，读出来是 undefined。
+            const platform = takeVarint(platformFields, 501)?.value ?? 0
+            const rect = takeBytes(platformFields, 502)?.value ?? null
+            return { platform, platformName: PLATFORM_NAMES[platform] ?? String(platform), rect: rect ? readRect(rect) : null }
+          })
+      }
+    }
+    const textboxBytes = takeBytes(detailFields, 19)?.value ?? null
+    if (textboxBytes) row.textbox = readTextBox(textboxBytes)
+  }
+  return row
+}
+
+function readWrapper(bytes, index) {
+  const fields = parseFields(bytes)
+  const childrenField = takeBytes(fields, 503)?.value ?? null
+  const children = []
+  if (childrenField) {
+    try {
+      children.push(...readPackedVarints(childrenField))
+    } catch {
+      children.length = 0
+    }
+  }
+  const related = []
+  for (const info of fields.filter((field) => field.tag === 502 && field.wire === 2)) {
+    const relation = takeBytes(parseFields(info.value), 14)?.value ?? null
+    if (!relation) continue
+    const list = takeBytes(parseFields(relation), 501)?.value ?? null
+    if (!list) continue
+    try {
+      related.push(...readPackedVarints(list))
+    } catch {}
+  }
+  const dataRows = []
+  for (const data of fields.filter((field) => field.tag === 505 && field.wire === 2)) {
+    try {
+      dataRows.push(readData(data.value))
+    } catch (error) {
+      dataRows.push({ error: error.message, component: null, id: null })
+    }
+  }
+  const name = dataRows.find((row) => row.name)?.name ?? ''
+  const transformRow = dataRows.find((row) => row.platforms)
+  const rects = (transformRow?.platforms ?? []).filter((platform) => platform.rect)
+  const firstRect = rects[0]?.rect ?? null
+  // size 取「第一个真的给了宽高的平台」：键盘平台常常只有锚点，把它的 null 当尺寸会误判成全屏拉伸。
+  const sizedRect = rects.find((platform) => platform.rect.size)?.rect ?? null
+  const size = sizedRect?.size && typeof sizedRect.size.x === 'number' && typeof sizedRect.size.y === 'number' ? sizedRect.size : null
+  const anchorsRect = sizedRect ?? firstRect
+  const components = dataRows
+    .filter((row) => row.component !== null && row.component !== undefined)
+    .map((row) => ({ component: row.component, id: row.id, valueTag: row.valueTag, builtinId: row.builtinId ?? null }))
+  const type = controlType(components)
+  return {
+    index,
+    guid: takeVarint(fields, 501)?.value ?? null,
+    parent: takeVarint(fields, 504)?.value ?? null,
+    children,
+    related,
+    name,
+    type,
+    size,
+    anchors: anchorsRect ? { anchorMin: anchorsRect.anchorMin, anchorMax: anchorsRect.anchorMax, offset: anchorsRect.offset } : null,
+    platforms: transformRow?.platforms ?? null,
+    transformKind: transformRow?.transformKind ?? 'none',
+    textbox: dataRows.find((row) => row.textbox)?.textbox ?? null,
+    components,
+  }
+}
+
+// 段 9 → 扁平条目 + 树。树按 children 列表排序；父级不在本段的条目当成根（存档被裁剪时会这样）。
+export function parseControlGroups(gil) {
+  const section = sectionOf(gil, 9)
+  if (!section) return { count: 0, entries: [], roots: [], tree: [], sectionBytes: 0 }
+  const wrappers = parseFields(section.value).filter((field) => field.tag === 502 && field.wire === 2)
+  const entries = []
+  for (let index = 0; index < wrappers.length; index += 1) {
+    try {
+      entries.push(readWrapper(wrappers[index].value, index))
+    } catch (error) {
+      entries.push({ index, guid: null, parent: null, children: [], related: [], name: '', type: { name: '', conf: '' }, components: [], error: error.message })
+    }
+  }
+  const byGuid = new Map()
+  for (const entry of entries) if (entry.guid !== null) byGuid.set(entry.guid, entry)
+  const tree = []
+  for (const entry of entries) {
+    entry.nodes = entry.children.map((guid) => byGuid.get(guid)).filter(Boolean)
+    const parent = entry.parent !== null ? byGuid.get(entry.parent) : null
+    entry.parentEntry = parent ?? null
+    if (!parent) tree.push(entry)
+  }
+  return {
+    count: entries.length,
+    entries,
+    roots: tree,
+    tree,
+    byGuid,
+    sectionBytes: section.value.length,
+    orphanParents: entries.filter((entry) => entry.parent !== null && !entry.parentEntry).map((entry) => entry.guid),
+  }
+}
+
+const textBoxLabel = (entry) => {
+  const text = entry.textbox?.text ?? ''
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > 24 ? `${flat.slice(0, 24)}…` : flat
+}
+
+// 打印用：按层级缩进，带类型、尺寸与文本首段。
+export function formatControlTree(result, { limit = 400 } = {}) {
+  const lines = []
+  const walk = (entry, depth) => {
+    if (lines.length >= limit) return
+    const parts = [entry.name || '(无名)']
+    if (entry.type?.name) parts.push(`[${entry.type.name}]`)
+    if (entry.size) parts.push(`${entry.size.x}×${entry.size.y}`)
+    if (entry.type?.conf === 'builtin') parts.push('内置')
+    const text = textBoxLabel(entry)
+    if (text) parts.push(`「${text}」`)
+    lines.push(`${'  '.repeat(depth)}${parts.join(' ')}`)
+    for (const child of entry.nodes) walk(child, depth + 1)
+  }
+  for (const root of result.tree) walk(root, 0)
+  if (result.count > lines.length) lines.push(`…（还有 ${result.count - lines.length} 条未展开）`)
+  return lines.join('\n')
+}

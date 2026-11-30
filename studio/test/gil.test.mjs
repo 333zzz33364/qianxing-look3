@@ -1,0 +1,124 @@
+// 只读打开存档：容器校验、控件树、类型推断、文本框、脚本表。
+// 全部用 studio/test/gil-fixture.js 现合成的存档，不读仓库外的样本。
+
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { buildGil, LEVEL_NAME } from './gil-fixture.js'
+import { parseGil, summarize, readGil, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree } from '../gil/index.js'
+
+test('container: header, trailer and kind are validated before anything is decoded', () => {
+  const bytes = buildGil()
+  const gil = parseGil(bytes, 'synthetic.gil')
+  assert.equal(gil.kindName, 'gil')
+  assert.equal(gil.bytes, bytes.length)
+  assert.equal(summarize(gil).levelName, LEVEL_NAME)
+
+  const brokenMagic = Buffer.from(bytes)
+  brokenMagic.writeUInt32BE(0x1234, 8)
+  assert.throws(() => parseGil(brokenMagic), /头部不自洽/)
+
+  const brokenLength = Buffer.from(bytes)
+  brokenLength.writeUInt32BE(bytes.length, 16)
+  assert.throws(() => parseGil(brokenLength), /头部不自洽/)
+
+  const brokenTrailer = Buffer.from(bytes)
+  brokenTrailer[brokenTrailer.length - 1] = 0x00
+  assert.throws(() => parseGil(brokenTrailer), /尾标记/)
+
+  const gia = Buffer.from(bytes)
+  gia.writeUInt32BE(3, 12)
+  assert.equal(parseGil(gia).kindName, 'gia')
+})
+
+test('ui: sections decode into a tree with parents, children, sizes and platform rects', () => {
+  const gil = parseGil(buildGil())
+  const ui = parseControlGroups(gil)
+  assert.equal(ui.count, 5)
+  assert.equal(ui.roots.length, 1)
+  const root = ui.roots[0]
+  assert.equal(root.name, '根')
+  assert.deepEqual(root.children, [101, 102, 103, 104])
+  assert.equal(root.nodes.length, 4)
+  assert.deepEqual(root.nodes.map((entry) => entry.name), ['图标', '说明', '摇杆位', '陌生控件'])
+  assert.deepEqual(ui.orphanParents, [])
+
+  // 根容器只给锚点、全屏拉伸：没有固定尺寸。
+  assert.equal(root.size, null)
+  // 子控件按触屏平台的 rect 取尺寸（键盘平台那份没有 size）。
+  const icon = root.nodes[0]
+  assert.equal(icon.type.name, '图片')
+  assert.equal(icon.type.conf, 'dict')
+  assert.deepEqual(icon.size, { x: 120, y: 64 })
+  assert.deepEqual(icon.platforms.map((platform) => platform.platform), [0, 1])
+  assert.equal(icon.platforms[1].platformName, '触屏')
+  assert.deepEqual(icon.platforms[1].rect.pivot, { x: 0.5, y: 0.5 })
+  assert.equal(icon.transformKind, 'custom')
+})
+
+test('ui: textbox text is unwrapped from Wrapper.String, builtin HUD and unknown components stay honest', () => {
+  const tree = parseControlGroups(parseGil(buildGil())).tree
+  const [icon, label, builtin, stranger] = tree[0].nodes
+  assert.equal(icon.textbox, null)
+  assert.deepEqual(label.textbox, { fontSize: 24, text: '第一行\n第二行' })
+  assert.equal(label.type.name, '文本框')
+  assert.equal(builtin.type.name, '摇杆')
+  assert.equal(builtin.type.conf, 'builtin')
+  assert.equal(builtin.type.builtinId, 5)
+  // 组件 99 不在类型表里：名字留空、不猜。
+  assert.equal(stranger.type.name, '')
+  assert.equal(stranger.type.conf, '')
+  assert.deepEqual(stranger.components.map((component) => component.component), [2, 99])
+})
+
+test('scripts: section 50 rows expose id, name, path, size and hash on demand', () => {
+  const gil = parseGil(buildGil())
+  const meta = parseScripts(gil)
+  assert.equal(meta.count, 1)
+  assert.equal(meta.rows[0].id, 7)
+  assert.equal(meta.rows[0].name, 'main.lua')
+  assert.equal(meta.rows[0].lines, 3)
+  assert.equal(meta.rows[0].source, undefined)
+  const withSource = parseScripts(gil, { includeSource: true })
+  assert.equal(withSource.rows[0].source, 'print("合成")\nreturn 1\n')
+})
+
+test('describe: one call gives the opening screen, and the text report lists the tree', () => {
+  const result = describeGil(parseGil(buildGil()), { includeScripts: true })
+  assert.equal(result.summary.levelName, LEVEL_NAME)
+  assert.equal(result.ui.count, 5)
+  assert.equal(result.ui.roots, 1)
+  assert.equal(result.ui.withTransform, 2)
+  assert.equal(result.ui.withSize, 1)
+  assert.equal(result.ui.unnamed, 0)
+  assert.deepEqual(result.sections.map((section) => section.tag), [2, 9, 42, 50])
+  assert.equal(result.sections.find((section) => section.tag === 9).name, '界面控件组')
+  const text = formatGilReport(result)
+  assert.match(text, /合成关卡/)
+  assert.match(text, /界面控件 5 个/)
+  assert.match(text, /图标 \[图片\] 120×64/)
+  assert.match(text, /说明 \[文本框\] 「第一行 第二行」/)
+  assert.match(text, /摇杆位 \[摇杆\] 内置/)
+  assert.match(text, /陌生控件/)
+  assert.match(text, /#7 main\.lua <main\.lua> 25 字节 \/ 3 行/)
+})
+
+test('tree formatter honours the line limit', () => {
+  const result = describeGil(parseGil(buildGil()))
+  const text = formatControlTree({ tree: result.tree, count: result.ui.count }, { limit: 2 })
+  assert.equal(text.split('\n').length, 3)
+  assert.match(text.split('\n')[2], /还有 3 条未展开/)
+})
+
+test('file entry point reads a real file from disk and reports the same numbers', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'gil-read-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const file = join(directory, 'synthetic.gil')
+  await writeFile(file, buildGil())
+  const result = readGilFile(file, { includeScripts: true })
+  assert.equal(result.ui.count, 5)
+  assert.equal(result.label, file)
+  assert.equal(readGil(file).kindName, 'gil')
+})
