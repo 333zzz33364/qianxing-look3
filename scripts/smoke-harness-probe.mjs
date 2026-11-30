@@ -10,7 +10,7 @@ import * as simulator from 'look3-dsh-plugin'
 
 export const inject = ['webServer', 'tools', 'agentPresets', 'skills', 'sessions']
 export function apply(ctx, config) {
-  ctx.webServer.register({ kind: 'exact', path: '/qxqy-smoke', async handler(_request, response) {
+  ctx.webServer.register({ kind: 'exact', path: '/qxqy-smoke', async handler(request, response) {
     response.setHeader('content-type', 'application/json')
     const sessionId = 'harness-smoke'
     let owned
@@ -74,13 +74,19 @@ export function apply(ctx, config) {
       await call('look3_studio_play', { action: 'stop' })
       checks.push('tools-worker-png')
       const url = `http://127.0.0.1:${ctx.webServer.port}`
+      // Newer Hosts protect plugin routes too: forward the caller's session
+      // cookie instead of assuming loopback requests are signed in.
+      const localFetch = (path, options = {}) => fetch(url + path, { ...options, redirect: 'error',
+        headers: { ...(request.headers.cookie ? { cookie: request.headers.cookie } : {}), ...options.headers },
+        signal: AbortSignal.timeout(10_000),
+      })
       const api = async (action, body) => {
-        const response = await fetch(`${url}/look3-simulator/api/${action}`, {
+        const result = await localFetch(`/look3-simulator/api/${action}`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ sessionId, ...body }), signal: AbortSignal.timeout(10_000),
+          body: JSON.stringify({ sessionId, ...body }),
         })
-        const envelope = await response.json()
-        assert.equal(response.status, 200, JSON.stringify(envelope))
+        const envelope = await result.json()
+        assert.equal(result.status, 200, JSON.stringify(envelope))
         assert.equal(envelope.ok, true, JSON.stringify(envelope))
         return envelope.value
       }
@@ -94,14 +100,12 @@ export function apply(ctx, config) {
       await call('look3_studio_play', { action: 'stop' })
       checks.push('http-gia-roundtrip-installed-worker')
       const beforeFontSettings = await api('get', {})
-      const settingsUrl = `${url}/qxqy-font/settings`
-      const settingsResponse = await fetch(settingsUrl, { signal: AbortSignal.timeout(5_000) })
+      const settingsResponse = await localFetch('/qxqy-font/settings')
       assert.equal(settingsResponse.status, 200)
       const settings = await settingsResponse.json()
-      const savedFontResponse = await fetch(settingsUrl, {
+      const savedFontResponse = await localFetch('/qxqy-font/settings', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(settings.environmentPath ? { scope: 'game' } : { mode: 'system', path: '', scope: 'game' }),
-        signal: AbortSignal.timeout(5_000),
       })
       assert.equal(savedFontResponse.status, 200)
       const savedFont = await savedFontResponse.json()
@@ -112,13 +116,10 @@ export function apply(ctx, config) {
       assert.equal((await api('get', {})).version, beforeFontSettings.version, 'font settings must not edit the project')
       checks.push('font-settings-persistence-without-project-edit')
       for (const path of ['/look3-simulator/play', '/look3-simulator/play-renderer.js']) {
-        assert.equal((await fetch(url + path, { signal: AbortSignal.timeout(5_000) })).status, 200, path)
+        assert.equal((await localFetch(path)).status, 200, path)
       }
-      const snapshot = await (await fetch(`${url}/look3-simulator/api/get`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId }), signal: AbortSignal.timeout(5_000),
-      })).json()
-      assert.equal(snapshot.ok, true)
-      assert.equal(snapshot.value.workspace.path, config.workspace)
+      const snapshot = await api('get', {})
+      assert.equal(snapshot.workspace.path, config.workspace)
       const runtime = ctx.registry.get(simulator)
       assert.ok(runtime, 'The installed simulator must be loaded by Harness')
       const owners = [...runtime.fibers]
@@ -131,13 +132,10 @@ export function apply(ctx, config) {
         assert.equal(ctx.tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 14)
         const beforeRestartEdit = (await call('look3_studio_get')).value
         await call('look3_studio_patch', { op: { op: 'renameSave', name: `restart-${cycle}`, expectedRevision: beforeRestartEdit.version } })
-        const reloaded = await (await fetch(`${url}/look3-simulator/api/get`, {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId }), signal: AbortSignal.timeout(5_000),
-        })).json()
-        assert.equal(reloaded.ok, true, JSON.stringify(reloaded))
-        assert.equal(reloaded.value.save.name, `restart-${cycle}`, 'HTTP and tools must share the new registry')
+        const reloaded = await api('get', {})
+        assert.equal(reloaded.save.name, `restart-${cycle}`, 'HTTP and tools must share the new registry')
         for (const path of ['/look3-simulator/play', '/look3-simulator/play-renderer.js']) {
-          assert.equal((await fetch(url + path, { signal: AbortSignal.timeout(5_000) })).status, 200, path)
+          assert.equal((await localFetch(path)).status, 200, path)
         }
       }
       checks.push('http-assets-plugin-restart')
