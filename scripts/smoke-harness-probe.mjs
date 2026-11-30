@@ -8,14 +8,14 @@ import { join } from 'node:path'
 import { evaluatePluginCompatibility } from '@deepseek-ai/dsh-app-boot'
 import * as simulator from 'look3-dsh-plugin'
 
-export const inject = ['webServer', 'tools', 'agentPresets', 'skills', 'sessions']
+export const inject = ['webServer', 'tools', 'agentPresets', 'skills', 'sessions', 'agents', 'systemPrompt']
 export function apply(ctx, config) {
   ctx.webServer.register({ kind: 'exact', path: '/qxqy-smoke', async handler(request, response) {
     response.setHeader('content-type', 'application/json')
     const sessionId = 'harness-smoke'
     let owned
     let agent
-    const presetId = 'wonderland-lua-builder'
+    const presetId = 'look3-wonderland-lua-builder'
     const agentOptions = { provider: 'deepseek', model: 'deepseek-chat' }
     const setup = async agentCtx => { await ctx.agentPresets.mount(agentCtx, presetId) }
     let callId = 0
@@ -58,10 +58,15 @@ export function apply(ctx, config) {
         assert.match(skill.content, /PREFLIGHT/)
         assert.equal(skill.resourceBase.kind, 'directory')
         assert.match(await readFile(join(skill.resourceBase.path, 'references/workflow.md'), 'utf8'), /PREFLIGHT/)
-        for (const name of ['list_agents', 'send_message', 'subagent', 'qxqy_studio_get']) {
+        for (const name of ['list_agents', 'send_message', 'subagent', 'look3_studio_get']) {
           assert.equal(ctx.tools.schemas(lease.key).filter(tool => tool.name === name).length, 1, `${name} is available exactly once in the preset`)
         }
       } finally { await lease[Symbol.asyncDispose]() }
+      // 工具按会话定位工作区与控制器，没有 agent/session 时 look3_* 会直接报
+      // 「sessionId is required」。先建一个真实会话，后面的工具调用才有归属。
+      owned = await ctx.agents.create({ sessionId, meta: { cwd: config.workspace, agentPreset: presetId }, agentOptions, setup })
+      agent = owned.agent
+      assert.equal(agent.id, sessionId)
       assert.ok(await ctx.skills.get('look3-simulator'))
       checks.push('compatibility-preset-skill')
       assert.equal(ctx.tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 14)
