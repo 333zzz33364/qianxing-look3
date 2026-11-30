@@ -63,6 +63,58 @@ function container(payload, kind = 2) {
 }
 
 export const LEVEL_NAME = '合成关卡'
+export const TEMPLATE_NAME = '方块模板'
+export const ENTITY_NAME = '箱子'
+const GRAPH_NAME = '测试图'
+const GRAPH_ID = 700
+const NODE_TYPE = 200000
+
+// 段 4：一个元件模板（.1 id、.2 类型、.6[.1==1].11.1 模板名）
+const section4 = () => encodeBytesField(1, Buffer.concat([
+  encodeField(1, 0, 500),
+  encodeField(2, 0, 1),
+  encodeBytesField(6, Buffer.concat([encodeField(1, 0, 1), encodeBytesField(11, encodeStringField(1, TEMPLATE_NAME))])),
+]))
+
+const vec3Field = (tag, x, y, z) => encodeBytesField(tag, Buffer.concat([encodeField(1, 5, x), encodeField(2, 5, y), encodeField(3, 5, z)]))
+
+// 段 5：一个实体（变换 + 名字 + 挂一张节点图）
+const section5 = () => encodeBytesField(1, Buffer.concat([
+  encodeField(1, 0, 900),
+  encodeBytesField(2, Buffer.concat([encodeField(1, 0, 500), encodeField(2, 0, 1)])),
+  encodeBytesField(5, Buffer.concat([encodeField(1, 0, 1), encodeBytesField(11, encodeStringField(1, ENTITY_NAME))])),
+  encodeBytesField(6, Buffer.concat([
+    encodeField(1, 0, 1),
+    encodeBytesField(11, Buffer.concat([vec3Field(1, 10, 0, 20), vec3Field(2, 0, 90, 0), vec3Field(3, 1, 1, 1)])),
+  ])),
+  encodeBytesField(6, Buffer.concat([
+    encodeField(1, 0, 3),
+    encodeBytesField(13, encodeBytesField(1, Buffer.concat([encodeBytesField(1, encodeField(2, 0, GRAPH_ID))]))),
+  ])),
+]))
+
+// 段 27：一个装饰物定义（名字在 .4[.1==1].11 里，11 内层再包一层 .1）
+const section27 = () => encodeBytesField(1, Buffer.concat([
+  encodeField(1, 0, 1),
+  encodeField(2, 0, 20001260),
+  encodeField(3, 0, 1),
+  encodeBytesField(4, Buffer.concat([encodeField(1, 0, 1), encodeBytesField(11, encodeStringField(1, '树'))])),
+]))
+
+// 段 10：一张图两个节点（节点 2.5 是类型 id，5/6 是坐标）
+const node = ({ index, x, y }) => Buffer.concat([
+  encodeField(1, 0, index),
+  encodeBytesField(2, Buffer.concat([encodeField(1, 0, 10001), encodeField(2, 0, 20001), encodeField(3, 0, 22000), encodeField(5, 0, NODE_TYPE + index)])),
+  encodeBytesField(4, encodeBytesField(1, encodeField(1, 0, 3))),
+  encodeField(5, 5, x),
+  encodeField(6, 5, y),
+])
+
+const section10 = () => encodeBytesField(1, encodeBytesField(1, Buffer.concat([
+  encodeStringField(2, GRAPH_NAME),
+  encodeBytesField(3, node({ index: 1, x: 100.5, y: 200.25 })),
+  encodeBytesField(3, node({ index: 2, x: 300, y: 400 })),
+])))
 
 export function buildGil() {
   const wrappers = [
@@ -103,4 +155,17 @@ export function buildGil() {
     encodeBytesField(50, scripts),
   ])
   return container(payload)
+}
+
+// 场景 + 节点图版：在界面那份之上再加段 4 / 5 / 10 / 27。
+export function buildFullGil() {
+  const base = buildGil()
+  const payload = Buffer.from(base.subarray(20, base.length - 4))
+  const extra = Buffer.concat([
+    encodeBytesField(4, section4()),
+    encodeBytesField(5, section5()),
+    encodeBytesField(10, section10()),
+    encodeBytesField(27, section27()),
+  ])
+  return container(Buffer.concat([payload, extra]))
 }

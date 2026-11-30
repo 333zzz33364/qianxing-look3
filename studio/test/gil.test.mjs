@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { buildGil, LEVEL_NAME } from './gil-fixture.js'
-import { parseGil, summarize, readGil, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree } from '../gil/index.js'
+import { buildGil, buildFullGil, LEVEL_NAME, TEMPLATE_NAME, ENTITY_NAME } from './gil-fixture.js'
+import { parseGil, summarize, readGil, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree, parseScene, summarizeScene, parseGraphs } from '../gil/index.js'
 
 test('container: header, trailer and kind are validated before anything is decoded', () => {
   const bytes = buildGil()
@@ -121,4 +121,59 @@ test('file entry point reads a real file from disk and reports the same numbers'
   assert.equal(result.ui.count, 5)
   assert.equal(result.label, file)
   assert.equal(readGil(file).kindName, 'gil')
+})
+
+test('scene: templates, entities and decorations decode from sections 4/5/27', () => {
+  const gil = parseGil(buildFullGil())
+  const scene = parseScene(gil)
+  assert.equal(scene.templates.length, 1)
+  assert.equal(scene.templates[0].name, TEMPLATE_NAME)
+  assert.equal(scene.entities.length, 1)
+  const entity = scene.entities[0]
+  assert.equal(entity.name, ENTITY_NAME)
+  assert.equal(entity.templateId, 500)
+  assert.equal(entity.templateName, TEMPLATE_NAME)
+  assert.deepEqual(entity.pos, { x: 10, y: 0, z: 20 })
+  assert.deepEqual(entity.rot, { x: 0, y: 90, z: 0 })
+  assert.deepEqual(entity.scale, { x: 1, y: 1, z: 1 })
+  assert.deepEqual(entity.graphs, [700])
+  assert.equal(entity.motioner, false)
+  const summary = summarizeScene(scene)
+  assert.equal(summary.entities, 1)
+  assert.equal(summary.named, 1)
+  assert.equal(summary.withGraphs, 1)
+  assert.equal(summary.graphRefs, 1)
+  assert.equal(summary.decorations.defs, 1)
+  assert.deepEqual(summary.decorations.topNames, [{ name: '树', count: 1 }])
+})
+
+test('graphs: section 10 lists graphs with node type ids, coordinates and pin counts', () => {
+  const gil = parseGil(buildFullGil())
+  const graphs = parseGraphs(gil)
+  assert.equal(graphs.count, 1)
+  assert.equal(graphs.nodeCount, 2)
+  const graph = graphs.graphs[0]
+  assert.equal(graph.name, '测试图')
+  assert.equal(graph.nodes[0].typeId, 200001)
+  assert.equal(graph.nodes[0].typeName, '')
+  assert.equal(graph.nodes[0].x, 100.5)
+  assert.equal(graph.nodes[0].y, 200.25)
+  assert.equal(graph.nodes[0].pins, 1)
+  assert.equal(graph.nodes[1].x, 300)
+  const named = parseGraphs(gil, { typeTable: { 200001: { cn: '节点图结束(布尔型)' } } })
+  assert.equal(named.graphs[0].nodes[0].typeName, '节点图结束(布尔型)')
+})
+
+test('describe: scene and graphs join the opening screen when asked', () => {
+  const result = describeGil(parseGil(buildFullGil()), { includeScene: true, includeGraphs: true })
+  assert.equal(result.scene.entities, 1)
+  assert.equal(result.scene.templates, 1)
+  assert.equal(result.graphs.graphs, 1)
+  assert.equal(result.graphs.nodes, 2)
+  const text = formatGilReport(result)
+  assert.match(text, /场景：实体 1 · 模板 1/)
+  assert.match(text, new RegExp(`实体（前几个）：`))
+  assert.match(text, new RegExp(`箱子 <${TEMPLATE_NAME}> @\\(10\\.0, 20\\.0\\) 1 图`))
+  assert.match(text, /节点图：1 张 · 节点 2/)
+  assert.match(text, /#0 测试图 · 2 节点/)
 })
