@@ -32,7 +32,7 @@ export class EditorSessions {
   }
 
   snapshot(row) {
-    return { ...row.controller.get(), storage: { path: row.path } }
+    return { ...row.controller.get(), storage: { ...row.controller.storageStatus(), path: row.path } }
   }
 
   load(row, path) {
@@ -74,9 +74,9 @@ export class EditorSessions {
       }
       if (action === 'patch') {
         if (!Number.isInteger(body.op?.expectedRevision)) throw new Error('expectedRevision is required')
-        return { ...controller.patch(body.op), storage: { path: row.path } }
+        return { ...controller.patch(body.op), storage: { ...controller.storageStatus(), path: row.path } }
       }
-      if (action === 'look2') return { ...controller.studio.setLook2(body.state, body.expectedRevision), storage: { path: row.path } }
+      if (action === 'look2') return { ...controller.studio.setLook2(body.state, body.expectedRevision), storage: { ...controller.storageStatus(), path: row.path } }
       if (action === 'transaction') { controller.studio.transaction(body); return this.snapshot(row) }
       if (action === 'history') { controller.studio.history(body); return this.snapshot(row) }
       if (action === 'template') { controller.studio.template(body); return this.snapshot(row) }

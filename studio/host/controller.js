@@ -51,6 +51,7 @@ export class SimulatorController {
     this.archivePath = ''
     this.archiveStamp = ''
     this.savedArchive = ''
+    this.savedContentHash = this.studio.contentHash()
     this.archiveRelocations = new Set()
     this.scriptSync = new ScriptSync(this)
     this.controlGuidSync = new ControlGuidSync(this)
@@ -87,7 +88,11 @@ export class SimulatorController {
   }
 
   get() {
-    return { ...this.studio.get(), storage: { path: this.archivePath } }
+    return { ...this.studio.get(), storage: this.storageStatus() }
+  }
+
+  storageStatus() {
+    return { path: this.archivePath, dirty: this.savedContentHash !== this.studio.contentHash() }
   }
 
   exportData(format, assetType, options = {}) {
@@ -117,6 +122,8 @@ export class SimulatorController {
     // must not detach the save the session is still bound to.
     const result = this.studio.importData(format, data, filename, options)
     this.archivePath = ''; this.archiveStamp = ''; this.savedArchive = ''
+    // 刚导入的内容还没有对应的工作区文件，按「有未保存修改」处理。
+    this.savedContentHash = null
     this.archiveRelocations.clear()
     this.scriptSync.plan = null
     this.scriptSync.lastResult = null
@@ -164,7 +171,7 @@ export class SimulatorController {
   patch(op) {
     if (op?.op === 'previewControlGuidSync') return { ...this.get(), controlGuidSyncPreview: this.controlGuidSync.preview() }
     if (op?.op === 'syncControlGuidReferences') return this.controlGuidSync.apply(op)
-    return { ...this.studio.patch(op), storage: { path: this.archivePath } }
+    return { ...this.studio.patch(op), storage: this.storageStatus() }
   }
 
   listArchives() {
@@ -204,6 +211,7 @@ export class SimulatorController {
     this.archivePath = String(path).trim().replaceAll('\\', '/')
     this.archiveStamp = contentHash(bytes)
     this.savedArchive = JSON.stringify(this.studio.archiveData())
+    this.savedContentHash = this.studio.contentHash()
     this.archiveRelocations.clear()
     return { ...result, snapshot: this.get() }
   }
@@ -235,6 +243,7 @@ export class SimulatorController {
     this.archivePath = requestedPath.replaceAll('\\', '/')
     this.archiveStamp = contentHash(data)
     this.savedArchive = JSON.stringify(this.studio.archiveData())
+    this.savedContentHash = this.studio.contentHash()
     return {
       path: this.archivePath,
       bytes: data.length,
@@ -249,7 +258,13 @@ export class SimulatorController {
   }
 
   createWorker() {
-    const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module', workerData: { localFont: localFont()?.data ?? null } })
+    const worker = new Worker(new URL('./worker.js', import.meta.url), {
+      type: 'module',
+      // Worker 的入口是文件；PTC 宿主的 --input-type 只对字符串输入有效，
+      // 继承下来会让 start 直接抛 ERR_INPUT_TYPE_NOT_ALLOWED（上游 #28）。
+      execArgv: [],
+      workerData: { localFont: localFont()?.data ?? null },
+    })
     worker.on('message', (message) => {
       const pending = this.pending.get(message?.id)
       if (!pending) return

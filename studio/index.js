@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { applyPatch, createProject, snapshotProject } from './ui/project.js'
@@ -529,7 +529,11 @@ export function createStudio(seed, options = {}) {
   }
 
   function archiveData() {
-    return toJson({
+    return toJson(archiveRecord())
+  }
+
+  function archiveRecord() {
+    return {
       format: SAVE_FORMAT,
       version: 4,
       meta: { ...saveMetadata, name: currentSaveName() },
@@ -542,7 +546,7 @@ export function createStudio(seed, options = {}) {
       assets: {
         server: projects.server,
         client: projects.client,
-        scripts: scripts.map((script) => toJson({
+        scripts: scripts.map((script) => ({
           id: script.id,
           guid: script.guid || 0,
           path: script.path || '',
@@ -551,7 +555,22 @@ export function createStudio(seed, options = {}) {
           controlAsset: script.controlAsset || '',
         })),
       },
-    })
+    }
+  }
+
+  // 存档同时带着编辑视图（当前资产、选中项、画布、按键提示设备）。浏览、选中或
+  // 翻页都不是对游戏的改动，所以「有未保存修改」只按内容算。
+  let authoringHash
+  function contentHash() {
+    if (authoringHash === undefined) {
+      const { activeAssetType: _active, ...record } = archiveRecord()
+      for (const key of ['server', 'client']) {
+        const { version: _version, selectedId: _selected, canvasId: _canvas, keyHintDevice: _device, ...asset } = record.assets[key]
+        record.assets[key] = asset
+      }
+      authoringHash = createHash('sha256').update(JSON.stringify(record)).digest('hex')
+    }
+    return authoringHash
   }
 
   function get() {
@@ -862,6 +881,8 @@ export function createStudio(seed, options = {}) {
 
   function patch(op) {
     if (!op || typeof op !== 'object') throw new Error('patch requires op')
+    // 视图类操作不改内容，不必让内容哈希失效。
+    if (!['select', 'pick', 'selectAsset', 'setCanvas', 'setKeyHintDevice'].includes(op.op)) authoringHash = undefined
     checkRevision(op)
     const revision = Math.max(projects.server.version, projects.client.version) + 1
     const { expectedRevision: ignored, ...operation } = op
@@ -1509,6 +1530,7 @@ export function createStudio(seed, options = {}) {
   }
 
   function importData(format, base64, filename = '', options = {}) {
+    authoringHash = undefined
     let result
     const revision = Math.max(projects.server.version, projects.client.version) + 1
     editHistory.run(`导入 ${filename || format}`, () => {
@@ -1853,6 +1875,7 @@ export function createStudio(seed, options = {}) {
     playSaveCase,
     playRunCase,
     archiveData,
+    contentHash,
     transaction,
     history,
     template,
