@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
 import { buildGil } from '../../studio/test/gil-fixture.js'
-import { levelName, parseGil } from '../../studio/gil/index.js'
+import { levelName, parseControlGroups, parseGil } from '../../studio/gil/index.js'
 import { parseWriteArgs, verifyWritten, writeGilFile } from '../gil-write.mjs'
 
 test('gil-write: identity rewrite reproduces the input byte for byte', async () => {
@@ -59,7 +59,28 @@ test('gil-write: refuses to overwrite its input and to guess a bad output', asyn
 })
 
 test('gil-write: arguments are parsed strictly', () => {
-  assert.deepEqual(parseWriteArgs(['a.gil', '--level-name', '名称', '--out', 'b.gil']), { input: 'a.gil', out: 'b.gil', levelName: '名称', force: false })
+  assert.deepEqual(parseWriteArgs(['a.gil', '--level-name', '名称', '--out', 'b.gil']), { input: 'a.gil', out: 'b.gil', levelName: '名称', edits: {}, force: false })
   assert.equal(parseWriteArgs(['--force', 'a.gil', '--out', 'b.gil']).force, true)
   assert.throws(() => parseWriteArgs(['a.gil', 'b.gil']), /多余参数/)
+  const parsed = parseWriteArgs(['a.gil', '--set-name', '102=新名字=带等号', '--set-size', '101=200x100', '--set-font-size', '102=30', '--out', 'b.gil'])
+  assert.deepEqual(parsed.edits, { 102: { name: '新名字=带等号', fontSize: 30 }, 101: { size: { x: 200, y: 100 } } })
+  assert.throws(() => parseWriteArgs(['a.gil', '--set-size', '101=大号', '--out', 'b.gil']), /宽x高/)
+  assert.throws(() => parseWriteArgs(['a.gil', '--set-name', 'abc=x', '--out', 'b.gil']), /guid 必须是整数/)
+})
+
+test('gil-write: control edits round-trip and are verified before writing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gil-write-'))
+  const input = join(dir, 'in.gil')
+  const out = join(dir, 'edited.gil')
+  try {
+    await writeFile(input, buildGil())
+    const result = writeGilFile({ input, out, edits: { 102: { text: '写回文案', fontSize: 28 }, 104: { name: '写回名字' } } })
+    assert.equal(result.edited, 2)
+    const entries = parseControlGroups(parseGil(await readFile(out))).entries
+    assert.equal(entries.find((entry) => entry.guid === 104).name, '写回名字')
+    assert.equal(entries.find((entry) => entry.guid === 102).textbox.text, '写回文案')
+    assert.equal(entries.find((entry) => entry.guid === 102).textbox.fontSize, 28)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

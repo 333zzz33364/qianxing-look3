@@ -11,6 +11,7 @@ import { parseGil, summarize, readGil, levelName, parseControlGroups, parseScrip
 import { gilToSeed } from '../gil/authoring.js'
 import { gilToArchive } from '../gil/archive.js'
 import { encodeContainer, replaceSection, rewriteIdentity, sectionDigests } from '../gil/write.js'
+import { patchControls, wrapperBytesByGuid } from '../gil/rewrite.js'
 import { layoutTree } from '../ui/inspector.js'
 import { createDefaultProject } from '../ui/authoring.js'
 
@@ -269,4 +270,41 @@ test('write: refuses to invent or blindly replace sections it cannot see exactly
   assert.throws(() => replaceSection(gil, 2, Buffer.from('x'), { expectCount: 2 }), /出现 1 次/)
   assert.throws(() => replaceSection(gil, 77, Buffer.from('x')), /没有段 77/)
   assert.throws(() => encodeContainer({ kind: 9, payload: Buffer.alloc(1) }), /./)
+})
+
+test('rewrite: renaming one control leaves every other control and section byte-identical', () => {
+  const gil = parseGil(buildFullGil())
+  const before = wrapperBytesByGuid(parseGil(buildFullGil()).top.find((field) => field.tag === 9).value)
+  const next = parseGil(patchControls(gil, { 104: { name: '改过的控件' } }))
+  const after = wrapperBytesByGuid(next.top.find((field) => field.tag === 9).value)
+
+  const renamed = after.get('104')
+  assert.ok(renamed && !renamed.equals(before.get('104')), '目标控件的字节必须变化')
+  for (const guid of ['100', '101', '102', '103']) {
+    assert.ok(after.get(guid).equals(before.get(guid)), `控件 ${guid} 不该被动过`)
+  }
+  const entries = parseControlGroups(next).entries
+  assert.equal(entries.find((entry) => entry.guid === 104).name, '改过的控件')
+  // 段 9 之外的段（关卡名、节点图、场景、脚本）全部保持原字节。
+  assert.deepEqual([...sectionDigests(next, { skipTags: [9] })], [...sectionDigests(gil, { skipTags: [9] })])
+})
+
+test('rewrite: text, font size and platform size are edited in place', () => {
+  const gil = parseGil(buildFullGil())
+  const next = parseGil(patchControls(gil, { 102: { text: '新文案', fontSize: 30 }, 101: { size: { x: 200, y: 100 } } }))
+  const entries = parseControlGroups(next).entries
+  const text = entries.find((entry) => entry.guid === 102)
+  assert.equal(text.textbox.text, '新文案')
+  assert.equal(text.textbox.fontSize, 30)
+  const image = entries.find((entry) => entry.guid === 101)
+  assert.deepEqual(image.size, { x: 200, y: 100 })
+  // 键盘平台原本只有锚点（没有尺寸），不能被凭空补一个 size。
+  const keyboard = image.platforms.find((platform) => platform.platform === 0)
+  assert.equal(keyboard.rect.size, null)
+  assert.equal(parseGil(rewriteIdentity(gil)).headerValid, true)
+})
+
+test('rewrite: an unknown guid is rejected instead of silently doing nothing', () => {
+  const gil = parseGil(buildFullGil())
+  assert.throws(() => patchControls(gil, { 999: { name: 'x' } }), /找不到这些控件的 guid：999/)
 })

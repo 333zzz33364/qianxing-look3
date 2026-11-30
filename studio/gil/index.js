@@ -11,6 +11,7 @@ import { parseGraphs, summarizeGraphs } from './graph.js'
 
 export { readContainer, parseGil, readGil, summarize, levelName } from './container.js'
 export { encodeContainer, replaceSection, rewriteIdentity, sectionDigests } from './write.js'
+export { patchControls, patchControlSection, wrapperBytesByGuid } from './rewrite.js'
 export { parseControlGroups, formatControlTree, controlType, COMPONENT_NAMES, BUILTIN_NAMES, PLATFORM_NAMES } from './ui.js'
 export { parseScripts } from './scripts.js'
 export { parseScene, summarizeScene, GROUP_KINDS } from './scene.js'
