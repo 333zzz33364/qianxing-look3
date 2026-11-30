@@ -7,9 +7,10 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { buildGil, buildFullGil, LEVEL_NAME, TEMPLATE_NAME, ENTITY_NAME } from './gil-fixture.js'
-import { parseGil, summarize, readGil, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree, parseScene, summarizeScene, parseGraphs } from '../gil/index.js'
+import { parseGil, summarize, readGil, levelName, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree, parseScene, summarizeScene, parseGraphs } from '../gil/index.js'
 import { gilToSeed } from '../gil/authoring.js'
 import { gilToArchive } from '../gil/archive.js'
+import { encodeContainer, replaceSection, rewriteIdentity, sectionDigests } from '../gil/write.js'
 import { layoutTree } from '../ui/inspector.js'
 import { createDefaultProject } from '../ui/authoring.js'
 
@@ -237,4 +238,35 @@ test('authoring: stage boxes carry the .gil type so unmapped kinds still show a 
   // 普通工程里的容器没有这个字段，舞台不会凭空多出占位文字。
   const plain = layoutTree(createDefaultProject().root, 'pc-16-9', 'KEYBOARD')
   assert.ok(Object.values(plain.boxes).every((box) => box.gilType === undefined))
+})
+
+test('write: identity rewrite keeps every byte and only recomputes the container header', () => {
+  const original = buildFullGil()
+  const gil = parseGil(original)
+  const rewritten = rewriteIdentity(gil)
+  assert.deepEqual(rewritten, original, '恒等重写必须逐字节相同')
+  const reopened = parseGil(rewritten)
+  assert.equal(reopened.headerValid, true)
+  assert.equal(reopened.trailerValid, true)
+  assert.equal(reopened.bytes, original.length)
+})
+
+test('write: replacing the level name keeps the other sections untouched', () => {
+  const gil = parseGil(buildFullGil())
+  const next = replaceSection(gil, 2, Buffer.from('改过的关卡名', 'utf8'))
+  const reopened = parseGil(next)
+  assert.equal(levelName(reopened), '改过的关卡名')
+  assert.equal(reopened.headerValid, true)
+  assert.equal(reopened.trailerValid, true)
+  // 段 2 之外的每个顶层段（含段 9 控件树）都必须保持原字节。
+  const before = sectionDigests(gil, { skipTags: [2] })
+  const after = sectionDigests(reopened, { skipTags: [2] })
+  assert.deepEqual([...after], [...before])
+})
+
+test('write: refuses to invent or blindly replace sections it cannot see exactly once', () => {
+  const gil = parseGil(buildFullGil())
+  assert.throws(() => replaceSection(gil, 2, Buffer.from('x'), { expectCount: 2 }), /出现 1 次/)
+  assert.throws(() => replaceSection(gil, 77, Buffer.from('x')), /没有段 77/)
+  assert.throws(() => encodeContainer({ kind: 9, payload: Buffer.alloc(1) }), /./)
 })
