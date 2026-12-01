@@ -3265,7 +3265,7 @@
  "projectStatus": "local-stage-complete-external-pending",
  "projectComplete": false,
  "checkpoint": "look3-workspace/整合/20261030-上游适配与落账/验证汇总-20261030.json",
- "note": "【未读】2026-10-30落账：3.1.1本地候选完成上游Look 14提交与UI编辑器5提交逐项核对；新增Harness 0.2.1适配（persona去除cwd变量、peer范围、0.2.1包冒烟组）并补editor-ui控件索引号段校验；完整回归832项0失败、三产品构建打包、dsh-tools 0.1.0-rc.6/0.2.0-rc.2/0.2.1-rc.2三组隔离安装冒烟通过。正式/外部验收仍pending，acceptedCommit保持null。 2026-11-30落账：本轮移植上游 Look 1 号仓库 5 个提交（轮廓/羽化/区域反转遮罩、动效平面层序、父子倾转与 Z 投影、Lua 图片类型与径向填充、页面逐帧驱动与单驱动者租约）＋#30 图片类型假 React 用例＋harness smoke 受保护路由登录；node 全仓 948 通过 0 失败，真实浏览器全套 83 通过 0 失败 6 跳过，四个 dsh-tools 版本包冒烟与 DSH 0.2.2-rc.1 宿主 smoke 通过；3.4.0 三包已重打。正式/外部验收仍 pending，acceptedCommit 保持 null。",
+ "note": "【未读】2026-10-30落账：3.1.1本地候选完成上游Look 14提交与UI编辑器5提交逐项核对；新增Harness 0.2.1适配（persona去除cwd变量、peer范围、0.2.1包冒烟组）并补editor-ui控件索引号段校验；完整回归832项0失败、三产品构建打包、dsh-tools 0.1.0-rc.6/0.2.0-rc.2/0.2.1-rc.2三组隔离安装冒烟通过。正式/外部验收仍pending，acceptedCommit保持null。 2026-11-30落账：本轮移植上游 Look 1 号仓库 5 个提交（轮廓/羽化/区域反转遮罩、动效平面层序、父子倾转与 Z 投影、Lua 图片类型与径向填充、页面逐帧驱动与单驱动者租约）＋#30 图片类型假 React 用例＋harness smoke 受保护路由登录；node 全仓 948 通过 0 失败，真实浏览器全套 83 通过 0 失败 6 跳过，四个 dsh-tools 版本包冒烟与 DSH 0.2.2-rc.1 宿主 smoke 通过；3.4.0 三包已重打。正式/外部验收仍 pending，acceptedCommit 保持 null。 2026-12-01 落账：3.6.0 打包与回归。fullRegression 1029 项（987 通过 / 42 跳过 / 0 失败）、浏览器 92 项（88 通过 / 4 跳过 / 0 失败）、四组包冒烟 20 项 PASS、三包 SHA256 已入 pack 字段。",
  "progressReport": "look3-workspace/整合/20261130-浏览器与340/验证汇总-20261130.json",
  "currentLocalEvidence": {
   "fullRegression": {
@@ -3274,8 +3274,8 @@
    "scopes": [
     {
      "scope": "scripts/upstream-sync",
-     "tests": 11,
-     "pass": 11,
+     "tests": 18,
+     "pass": 18,
      "fail": 0,
      "cancelled": 0,
      "skipped": 0
@@ -3298,8 +3298,8 @@
     },
     {
      "scope": "studio",
-     "tests": 722,
-     "pass": 722,
+     "tests": 749,
+     "pass": 749,
      "fail": 0,
      "cancelled": 0,
      "skipped": 0
@@ -3314,32 +3314,32 @@
     },
     {
      "scope": "mcp",
-     "tests": 19,
-     "pass": 19,
+     "tests": 22,
+     "pass": 22,
      "fail": 0,
      "cancelled": 0,
      "skipped": 0
     },
     {
      "scope": "web",
-     "tests": 89,
-     "pass": 48,
+     "tests": 92,
+     "pass": 50,
      "fail": 0,
      "cancelled": 0,
-     "skipped": 41
+     "skipped": 42
     }
    ],
    "totals": {
-    "tests": 989,
-    "pass": 948,
+    "tests": 1029,
+    "pass": 987,
     "fail": 0,
     "cancelled": 0,
-    "skipped": 41
+    "skipped": 42
    },
    "skips": [
-    "41 项 web 用例需要真实浏览器（QXQY_BROWSER）或未配置的上游编辑器 DOM / Electron 平台条件"
+    "42 项 web 用例需要真实浏览器（QXQY_BROWSER）或未配置的上游编辑器 DOM / Electron 平台条件"
    ],
-   "log": "look3-workspace/整合/20261130-浏览器与340/完整回归.log",
+   "log": "look3-workspace/整合/20261201-360回归/全仓回归.log",
    "finalSource": true,
    "includesBuilds": [
     "web",
@@ -3347,21 +3347,17 @@
    ]
   },
   "browserRegression": {
-   "command": "QXQY_BROWSER=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" node --test --test-concurrency=1 test/*.test.mjs",
-   "tests": 89,
-   "pass": 83,
+   "command": "QXQY_BROWSER=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" node scripts/test.mjs",
+   "tests": 92,
+   "pass": 88,
    "fail": 0,
-   "skipped": 6,
+   "skipped": 4,
    "skips": [
     "Windows 符号链接 bin 启动平台条件",
     "未配置 QXQY_ELECTRON 的 Desktop 用例",
-    "未配置 QXQY_UPSTREAM_EDITOR_DOM 的两条上游编辑器用例",
-    "活跃 Look2 编辑器没有遮罩羽化/可见性属性编辑（旧 SimulatorView 已停用）",
-    "活跃 Look2 编辑器没有旧 SimulatorView 的动效选择器 DOM"
+    "未配置 QXQY_UPSTREAM_EDITOR_DOM 的两条上游编辑器用例"
    ],
-   "log": "look3-workspace/整合/20261130-浏览器与340/浏览器全套.log",
-   "firstRun": "look3-workspace/整合/20261130-浏览器与340/浏览器全套-首次.log",
-   "firstRunNote": "首次运行 79 通过 6 失败：2 条为真问题（遮罩覆盖规则从未落盘、滚轮方向期望过期），2 条为旧 SimulatorView DOM（改带原因 skip），2 条在整目录并发下超时但单跑通过。",
+   "log": "look3-workspace/整合/20261201-360回归/全仓回归含浏览器.log",
    "covers": [
     "GPU/PNG 层级投影、遮罩与视口增量一致",
     "帧率切换、单帧步进与选择记忆",
@@ -3369,7 +3365,8 @@
     "富文本 run 绘制与 WebGL",
     "界面动效素材库筛选与选择",
     "Look3 桌面/1280×720/1920×1080/390×844 全链路 UI",
-    "模板 GIA 导入、改名、重索引与实例化"
+    "模板 GIA 导入、改名、重索引与实例化",
+    ".gil 只读预览入口：填路径 → 转换 → 树里出现控件 → 导出按钮可用"
    ]
   },
   "build": {
@@ -3377,24 +3374,24 @@
    "exitCode": 0
   },
   "pack": {
-   "command": "node scripts/pack.mjs",
+   "command": "node scripts/pack.mjs --no-build",
    "exitCode": 0,
-   "manifest": "look3-workspace/整合/20261130-浏览器与340/发布清单.json",
+   "manifest": "release/manifest.json",
    "artifacts": [
     {
      "product": "dsh-plugin",
-     "filename": "look3-dsh-plugin-3.4.0.tgz",
-     "sha256": "48321607be07e32bc03af4eaad911f5c3110d692f9e1d7beec37af819942c261"
+     "filename": "look3-dsh-plugin-3.6.0.tgz",
+     "sha256": "26adec1b57b651e6915f8c6c636234f90c4166e518d310f454be08df68c33933"
     },
     {
      "product": "mcp",
-     "filename": "look3-mcp-3.4.0.tgz",
-     "sha256": "16571507328713a7401a454f807fcb6e9d6334e7acfab7796ff8a0431f90b90f"
+     "filename": "look3-mcp-3.6.0.tgz",
+     "sha256": "0f6a34929d378f46e0217c958b39d80d0cacf6a043435f5ae1f2edf261c63003"
     },
     {
      "product": "web",
-     "filename": "look3-web-3.4.0.tgz",
-     "sha256": "37e7d05127fe894d736efbdf35a984fd39373fcb9268c9c76f492bd1c8a4400b"
+     "filename": "look3-web-3.6.0.tgz",
+     "sha256": "ab229081078febe95375e71ff1fcada9ec81d577899978415bce57ff32ee87aa"
     }
    ]
   },
@@ -3413,7 +3410,9 @@
     "4.0.5",
     "4.1.0"
    ],
-   "result": "四组各 5 项 PASS：工具注册/执行/输出、控制器+Worker+PNG+GIA+Skill+预设、工具管线与会话隔离、Web HTTP/静态资源、MCP+Web 跨进程保护"
+   "result": "四组各 5 项 PASS（共 20 项）：工具注册/执行/输出、控制器+Worker+PNG+GIA+Skill+预设、工具管线与会话隔离、Web HTTP/静态资源、MCP+Web 跨进程保护",
+   "log": "look3-workspace/整合/20261201-360回归/包冒烟.log",
+   "note": "此轮同时修掉 smoke-dsh-tools / smoke-harness-probe 里把工具数写成 14 的断言（3.5.0 起实际注册 15 个，含 look3_gil_inspect）。"
   },
   "officialDshTemporaryHost": {
    "version": "0.2.2-rc.1",
@@ -3426,10 +3425,11 @@
     "预设与 Skill 发现、真实工具调用（14 个工具）",
     "GIA 往返、字体设置落盘、Worker/图片返回",
     "插件重启后路由与工具存活"
-   ]
+   ],
+   "note": "3.6.0 未重跑（需联网装包与可用 DSH CLI）；上一次 PASS 是 3.4.0，工具数当时 14，现为 15。"
   },
   "independentReviewComplete": false,
-  "reviewMeaning": "本轮核对、浏览器实跑与宿主 smoke 均由实现方完成，没有独立复核代理；62 项 formal/external 未被本轮推进。",
+  "reviewMeaning": "本轮核对、浏览器实跑与宿主包冒烟均由实现方完成，没有独立复核代理；62 项 formal/external 未被本轮推进。",
   "perFeatureMappingCount": 62
  },
  "integrationStageComplete": false,
