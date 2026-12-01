@@ -85,15 +85,25 @@ end` })
   assert.equal((await controller.play('start')).fps, 30, 'API starts retain the compatible default')
 })
 
-test('realtime Worker runs 60 then 30 updates per simulated second and freezes while paused', { timeout: 10000 }, async t => {
+test('realtime Worker runs 60 then 30 updates per simulated second and freezes while paused', { timeout: 30000 }, async t => {
   const controller = new SimulatorController()
   t.after(() => controller.dispose())
+  // 整套并发跑时 Worker 会跟其它 700 多个用例抢 CPU：固定等 400 ms 再要求「至少推进 0.1 s」
+  // 会偶发翻红（单跑恒过，实测 14.9 s 撞过旧 10 s 超时）。语义不变，只是给同一步最多三次机会。
   let previous = await controller.play('start', { fps: 60 })
+  const step = async () => {
+    let last = null
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await controller.play('resume')
+      await delay(400)
+      last = await controller.play('pause', { light: true })
+      if (last.time - previous.time > 0.1) return last
+    }
+    return last
+  }
   for (const fps of [60, 30]) {
     if (fps === 30) previous = await controller.play('fps', { fps, light: true })
-    await controller.play('resume')
-    await delay(400)
-    const next = await controller.play('pause', { light: true })
+    const next = await step()
     assert.equal(next.fps, fps)
     assert.ok(next.frame > previous.frame)
     assert.ok(next.time - previous.time > 0.1 && next.time - previous.time < 1,

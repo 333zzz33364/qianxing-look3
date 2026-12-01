@@ -2436,7 +2436,9 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     }
     const bones = boneView ? previewBoxes.flatMap(box => {
       if (!box.visible || isNodeHidden(box.id)) return []
-      const parent = previewBoxes.find(item => item.id === treeRowById.get(box.id)?.parentId)
+      // 走 previewById 而不是 previewBoxes.find：.gil 预览的娃娃机有 6,592 个控件，
+      // 在这里逐节点线性查找是 O(n²)（约 4,300 万次比较），一开骨骼线就卡住。
+      const parent = previewById.get(treeRowById.get(box.id)?.parentId)
       if (!parent || box.kind === 'server-container') return []
       const a = worldCenter(parent), b = worldCenter(box)
       return [h('line', { key: `bone-${box.id}`, className: 'look2-bone', x1: a.x, y1: snap.canvas.height - a.y, x2: b.x, y2: snap.canvas.height - b.y }),
