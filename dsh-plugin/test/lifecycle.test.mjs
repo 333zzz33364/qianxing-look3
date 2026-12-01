@@ -1,4 +1,4 @@
-﻿import test from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -30,6 +30,7 @@ const toolNames = [
   'look3_studio_play_screenshot',
   'look3_gia_inspect',
   'look3_gil_inspect',
+  'look3_gil_export',
   'look3_studio_ui_screenshot',
   'look3_studio_patch',
   'look3_studio_play',

@@ -118,11 +118,11 @@ Studio 全套96/96、Web全套2/2通过；原页面刷新接入后仍保留两�
 - 保留单元不参与编辑、预览和 UI 校验。它们的 GUID 会预先占用，新控件不会复用同一编号。
 - `validateGiaCompatibility` / `validateServerGiaCompatibility` 只校验本次生成的 UI 单元；保留单元在校验通过后追加，不会被「无法识别的非控件单元」拒绝。
 - 只读结构报告用 `gia/inspect.js`（CLI `scripts/inspect-gia.mjs`，DSH/MCP 工具 `look3_gia_inspect`）。它直接解析 wire 格式，不依赖 Authoring schema。
-- 边界：保留不等于支持。保留的节点图在编辑器内不可见、不可编辑，只保证字节一致；整份关卡存档 `.gil` 现在只能**只读打开**（见下节），写回与节点图渲染仍未做。
+- 边界：保留不等于支持。保留的节点图在编辑器内不可见、不可编辑，只保证字节一致；整份关卡存档 `.gil` 的读写见下两节（写回只覆盖控件名字/文案/字号/四平台 RectTransform 与关卡名，节点图渲染仍未做）。
 
 ## 只读打开整份关卡存档 .gil
 
-`gil/` 直接解 wire 格式，不依赖 Authoring schema，也不做写回：
+`gil/` 直接解 wire 格式，不依赖 Authoring schema；读与写回分成不同模块（写回见下节）：
 
 | 文件 | 作用 |
 | --- | --- |
@@ -162,7 +162,20 @@ node scripts/gil-read.mjs 存档解析/控件对照/1.gil --authoring 预览.jso
 - 几何按四平台换算（`.gil` 平台 0/1/2/3 ↔ `KEYBOARD`/`TOUCHSCREEN`/`CONTROLLER_CONSOLE`/`CONTROLLER_MOBILE`）；没有变换的控件按根容器处理（锚点撑满），免得出一个 0 尺寸方块。
 - 原名、组件编号与内置 HUD 编号写进 `node.meta`（`gilType` / `gilComponents` / `gilBuiltinId`），方便回查；`.gil` 里的控件 GUID 一并带过去。
 - 图片控件的素材编号取自 `Data.503.31.2`，写进 `imageId`（娃娃机实测 2,148 个图片控件里 2,124 个带编号，形如 100001 / 105226 / 110033）。本机没有对应素材时舞台显示占位框，编号不会丢。
-- 只读：脚本不挂载、`scriptMappingIds` 为空、不生成导出。要真机可导入的资产仍走原有的 GIA 导出。
+- 只读：脚本不挂载、`scriptMappingIds` 为空。要改回 `.gil` 走下面的「写回」一节；要真机可导入的资产仍走原有的 GIA 导出。
 - 段 50 的脚本可以并进预览存档（`studio.patch({op:addScript})`，源码原样），但**挂不到控件上**：脚本行只有 `1 id / 2 名字 / 3 路径 / 5 源码`，控件 Data 里也没有引用脚本 id 的字段（段 9 深三层、段 5 深三层实测 0 处；全段扫描只有段 11 的 `5.1.1` 引用了一个脚本 id，那是关卡级引用）。所以 `controlId` 留空，由使用者在编辑器里自己挂。
+
+## 写回 .gil（只出新档，不覆盖源档）
+
+| 模块 | 作用 |
+| --- | --- |
+| `gil/write.js` | 容器层：20 字节头重算、顶层段整段替换、恒等重写与段指纹（证明头尾算法对） |
+| `gil/rewrite.js` | 段 9 逐字段改写：只替换被点名的叶子，其余用 `parseFields` 的 `raw` 原样拼回（不重排字段、不重量化 float、不丢未知字段） |
+| `gil/export.js` | 对比「原档」与「当前工程」，算出该写的字段（名字 / 文本框文案与字号 / 四平台锚点·偏移·枢轴·尺寸·缩放 / 关卡名），并给出拒绝理由 |
+| `gil/export-file.js` | 落盘护栏：目标不得等于源档、已存在要 `force`、写完用自家解析器复核头尾；Web 动作与 MCP/DSH 工具共用 |
+
+能写与不能写（都有编辑器导入证据）：控件名字、文本框文案与字号、四平台 RectTransform、关卡名；**旋转**（段 9 的 RectTransform 没有旋转字段）与**增删控件**（段 4/5/6/10/11/27 里有 8,770 处按 guid 引用）会被拒绝，不会静默写歪。
+
+三个入口：Look2 工作区行「导出 .gil」、CLI `node scripts/gil-write.mjs …`、MCP/DSH 工具 `look3_gil_export`（先 `look3_studio_load` 打开 `预览/<名字>.gil预览.json`，改完再调）。产物落 `导出/<名字>-写回.gil`，同名自动递增。
 
 

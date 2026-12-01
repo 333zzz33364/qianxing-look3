@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { homedir } from 'node:os'
 import { SimulatorController as SharedSimulatorController } from 'qxqy-studio/host/controller'
+import { DEFAULT_SAVE_NAME } from 'qxqy-studio'
 import { agentPlayArgs } from 'qxqy-studio/play/audio-policy'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { listWorkspaceArchives, resolveWorkspaceArchive } from './workspace-archives.js'
@@ -13,7 +14,8 @@ import { localFont, serveLocalFont } from 'qxqy-studio/host/local-font'
 import { readRenderSettings, writeRenderSettings } from 'qxqy-studio/host/render-settings'
 import { inspectGia } from 'qxqy-studio/gia/inspect'
 import { readGilFile, formatGilReport } from 'qxqy-studio/gil'
-import { resolveWorkspaceFile } from 'qxqy-studio/host/workspace'
+import { gilExportBaseName, uniqueGilExportPath, writeGilExport } from 'qxqy-studio/gil/export-file'
+import { resolveWorkspaceFile, resolveWorkspaceOutput } from 'qxqy-studio/host/workspace'
 import { createUpdateChecker } from '../../studio/host/updates.js'
 import { localLanguageRequest, systemLanguage } from '../../studio/host/system-language.js'
 
@@ -513,6 +515,46 @@ function registerTools(ctx, registry) {
         treeLines: tree.length,
         report: formatGilReport(result, { treeLimit: Number(args.treeLimit) > 0 ? Number(args.treeLimit) : 200 }),
       }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'look3_gil_export',
+    description: '把当前工程相对源 .gil 的改动写成新存档，绝不覆盖原档：控件名字、文本框文案与字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放）、关卡名。旋转与增删控件会被拒绝并给出原因。写盘前用自家解析器复核容器头尾。先用 look3_studio_load 打开「xxx.gil预览.json」，改完再调本工具。',
+    parameters: {
+      source: { type: 'string', description: '可选：工作区内相对路径的源 .gil；省略时用工程 meta.sourceFile（预览时记下的源档）。' },
+      out: { type: 'string', description: '可选：工作区内相对路径的输出文件；省略时落 导出/<名字>-写回.gil，同名自动递增。' },
+      force: { type: 'boolean', description: '目标文件已存在时是否覆盖，默认 false。' },
+    },
+    output: {
+      schema: { type: 'json' },
+      render: (_args, value) => {
+        if (!value.ok) {
+          const why = value.blocked
+            ? `拒绝写回：${(value.reason || []).join('；') || '存在暂不支持的改动'}`
+            : '没有可写回的改动'
+          return [{ type: 'text', text: why }]
+        }
+        return [{ type: 'text', text: `已写回 ${value.changed} 处改动 → ${value.path}（${value.bytes} 字节）` }]
+      },
+    },
+    timeoutMs: 120_000,
+    isConcurrencySafe: () => false,
+    async execute(args, exec) {
+      const workspace = sessionWorkspace(exec)
+      const state = registry.get(toolSessionId(exec), workspace).get()
+      const source = String(args.source || state.meta?.sourceFile || '').trim()
+      if (!/\.gil$/i.test(source)) {
+        throw new Error('当前工程不是从 .gil 预览打开的（meta.sourceFile 不是 .gil）；先用 look3_studio_load 打开 xxx.gil预览.json，或用 source 指定源 .gil')
+      }
+      const saveName = String(state.save?.name || '')
+      const projectName = saveName && saveName !== DEFAULT_SAVE_NAME ? saveName : ''
+      const sourcePath = resolveWorkspaceFile(workspace, source)
+      const outPath = args.out
+        ? resolveWorkspaceOutput(workspace, String(args.out))
+        : uniqueGilExportPath(join(workspace, '导出'), gilExportBaseName(source))
+      const result = writeGilExport({ sourcePath, outPath, root: state.root, projectName, force: Boolean(args.force) })
+      return { ...result, source, path: result.path ? relative(workspace, result.path).replaceAll('\\', '/') : '' }
     },
   }))
 

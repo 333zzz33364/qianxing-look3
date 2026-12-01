@@ -1,4 +1,4 @@
-﻿import { test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -82,7 +82,7 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
       'look3_studio_transaction', 'look3_studio_history', 'look3_studio_template',
       'look3_animation_set', 'look3_animation_export', 'look3_studio_export',
       'look3_studio_play', 'look3_studio_ui_screenshot', 'look3_studio_play_screenshot', 'look3_studio_load',
-      'look3_gia_inspect', 'look3_gil_inspect',
+      'look3_gia_inspect', 'look3_gil_inspect', 'look3_gil_export',
       'look3_preview_status', 'look3_preview_open',
     ])
 

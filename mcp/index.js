@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { SimulatorController } from './lib/controller.js'
 import { agentPlayArgs } from 'qxqy-studio/play/audio-policy'
+import { DEFAULT_SAVE_NAME } from 'qxqy-studio'
 import { inspectGia } from 'qxqy-studio/gia/inspect'
 import { readGilFile, formatGilReport } from 'qxqy-studio/gil'
-import { listWorkspaceArchives, resolveWorkspaceFile, resolveWorkspaceRoot } from './lib/workspace.js'
+import { gilExportBaseName, uniqueGilExportPath, writeGilExport } from 'qxqy-studio/gil/export-file'
+import { listWorkspaceArchives, resolveWorkspaceFile, resolveWorkspaceOutput, resolveWorkspaceRoot } from './lib/workspace.js'
 import { createPreviewClient } from './lib/preview.js'
 import manifest from './package.json' with { type: 'json' }
 import { listArchiveWorkspaces } from '../studio/host/archive-management.js'
@@ -78,6 +80,29 @@ function projectSummary(handle, controller, openedPath = '') {
   }
 }
 
+// 把「当前工程相对源 .gil 的改动」写成新档。与 Web 的 gil-export 动作同一条链路，
+// 差别只在产物路径怎么给（Web 固定落 导出/，这里允许显式 out）。
+function exportGil(controller, args) {
+  const state = controller.get()
+  const source = String(args.source || state.meta?.sourceFile || '').trim()
+  if (!/\.gil$/i.test(source)) {
+    throw new Error('当前工程不是从 .gil 预览打开的（meta.sourceFile 不是 .gil）；先用 look3_studio_load 打开 xxx.gil预览.json，或用 source 指定源 .gil')
+  }
+  // 关卡名只认「用户真的改过」：预览会把文件名加「（只读预览）」塞进工程名，默认名也不算改动。
+  const saveName = String(state.save?.name || '')
+  const projectName = saveName && saveName !== DEFAULT_SAVE_NAME ? saveName : ''
+  const sourcePath = resolveWorkspaceFile(workspaceRoot, source)
+  const outPath = args.out
+    ? resolveWorkspaceOutput(workspaceRoot, String(args.out))
+    : uniqueGilExportPath(join(workspaceRoot, '导出'), gilExportBaseName(source))
+  const result = writeGilExport({ sourcePath, outPath, root: state.root, projectName, force: Boolean(args.force) })
+  return {
+    ...result,
+    source,
+    path: result.path ? relative(workspaceRoot, result.path).replaceAll('\\', '/') : '',
+  }
+}
+
 async function callTool(name, args = {}, signal) {
   if (name === 'look3_preview_status') return preview.status(signal)
   if (name === 'look3_preview_open') return preview.open(args.path, signal)
@@ -137,6 +162,7 @@ async function callTool(name, args = {}, signal) {
     if (name === 'look3_animation_set') return controller.studio.setLook2(args.state, args.expectedRevision)
     if (name === 'look3_animation_export') return controller.studio.exportData(args.format, args.format === 'gia' ? 'client-control-template' : args.rootId)
     if (name === 'look3_studio_export') return controller.exportAction(args.action, args.args || {})
+    if (name === 'look3_gil_export') return exportGil(controller, args)
     if (name === 'look3_studio_play') return controller.play(args.action, agentPlayArgs(args.action, args.args || {}), signal)
     if (name === 'look3_studio_ui_screenshot') return controller.uiScreenshot(signal)
     if (name === 'look3_studio_play_screenshot') return controller.playScreenshot(signal, { maskContour: args.maskContour })

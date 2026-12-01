@@ -154,7 +154,7 @@ export const TOOLS = [
   },
   {
     name: 'look3_gil_inspect',
-    description: '只读打开工作区内的千星存档（.gil / .gia / .gir / .gip / .gic），不导入也不改存档：容器头尾校验、关卡名与顶层段清单、界面控件树（段 9）、场景实体与模板（段 4/5/27）、节点图清单（段 10）、客户端脚本表（段 50）。写回未实现。不需要工程句柄。',
+    description: '只读打开工作区内的千星存档（.gil / .gia / .gir / .gip / .gic），不导入也不改存档：容器头尾校验、关卡名与顶层段清单、界面控件树（段 9）、场景实体与模板（段 4/5/27）、节点图清单（段 10）、客户端脚本表（段 50）。写回见 look3_gil_export。不需要工程句柄。',
     inputSchema: objectSchema({
       path: { type: 'string', description: '工作区内相对路径的存档文件。' },
       scripts: { type: 'boolean', description: '是否读段 50 客户端脚本清单（只有 id/名字/路径/字节数/行数与 sha256，不含源码）。' },
@@ -163,6 +163,16 @@ export const TOOLS = [
       typeTable: { type: 'string', description: '可选：工作区内相对路径的节点类型表 JSON，用来给节点类型补中文名；不给只显示类型 id。' },
       treeLimit: { type: 'integer', description: '控件树最多打印多少行，默认 200。' },
     }, ['path']),
+  },
+  {
+    name: 'look3_gil_export',
+    description: '把当前工程相对源 .gil 的改动写成新存档，绝不覆盖原档：控件名字、文本框文案与字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放）、关卡名。旋转与增删控件会被拒绝并给出原因（别的段按 guid 引用控件）。写盘前用自家解析器复核容器头尾。用法：先 look3_studio_load 打开「xxx.gil预览.json」，改完再调本工具。',
+    inputSchema: objectSchema({
+      ...handleProperty,
+      source: { type: 'string', description: '可选：工作区内相对路径的源 .gil；省略时用工程 meta.sourceFile（预览时记下的源档）。' },
+      out: { type: 'string', description: '可选：工作区内相对路径的输出文件；省略时落 导出/<名字>-写回.gil，同名自动递增。' },
+      force: { type: 'boolean', description: '目标文件已存在时是否覆盖，默认 false。' },
+    }),
   },
   {
     name: 'look3_preview_status',

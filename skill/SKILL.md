@@ -168,6 +168,8 @@ look3_studio_play { "action": "serverSend", "args": { "target": "PlayerSelf", "n
 | `look3_studio_play_screenshot` | 获取当前试玩 Runtime PNG | Host 根据 paint 渲染；需要已 start，不需要打开试玩页；不推进 Runtime |
 | `look3_studio_load` | 从会话工作区列出/拉取存档 | 不传 `path` 列出；传相对路径加载 |
 | `look3_studio_play` | 试玩控制，参数 `{ "action": "...", "args": {} }` | 见下 |
+| `look3_gil_inspect` | 只读打开 `.gil`/`.gia`/`.gir`：容器头尾、关卡名、段 9 控件树、段 4/5/27 场景、段 10 节点图、段 50 脚本 | 不需要工程句柄；控件树/实体明细不进返回体，看 `report` |
+| `look3_gil_export` | 把当前工程相对源 `.gil` 的改动写成新档（名字/文案/字号/四平台 RectTransform/关卡名） | 先用 `look3_studio_load` 打开 `预览/<名字>.gil预览.json`；旋转与增删控件会被拒绝；不覆盖源档 |
 
 play 动作：`start`（重建运行时；可带 `canvasId` 指定设备画布、`playerCount` 指定 1–8 人）、`device`（按 `args.canvasId` 切换设备画布并重建运行时）、`view`（按 `args.playerIndex` 切换当前玩家视角，不重建运行时）、`get`、`step`（`dt` 秒）、`pointer`（`type` = move/down/up/click，click = down+up；`x`/`y` 为当前画布像素）、`key`（按脚本注册监听的键名）、`click`（按控件名直接触发）、`pause`/`resume`、`stop`、`serverGet`/`serverSet`/`serverSend`、`history`/`saveCase`/`runCase`（可带 `canvasId` 钉住用例设备，可带 `playerCount`）。未 start 时 `pointer` / `key` / `click` 都会报 `play session has not started`。
 

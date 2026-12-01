@@ -1,7 +1,7 @@
 {
   "name": "look3-dsh-plugin",
   "displayName": "千星look3",
-  "version": "3.6.0",
+  "version": "3.6.1",
   "description": "千星look3：保留 Look2 界面的 UI 动画编辑与 Lua 模拟器",
   "private": true,
   "type": "module",
@@ -44,6 +44,7 @@
     "prepare": "node scripts/build.mjs dsh-plugin",
     "build": "node scripts/build.mjs",
     "test": "node scripts/test.mjs",
+    "test:browser": "node scripts/test-browser.mjs",
     "pack:release": "node scripts/pack.mjs",
     "test:packages": "node scripts/smoke-packages.mjs",
     "test:git-install": "node scripts/smoke-git-install.mjs",

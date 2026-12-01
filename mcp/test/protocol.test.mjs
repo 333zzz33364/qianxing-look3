@@ -1,6 +1,6 @@
-﻿import { test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { importPrimitiveCss, importPrimitiveSvg, validateFitData } from '../../studio/look2/primitives.js'
 import { buildFullGil } from '../../studio/test/gil-fixture.js'
+import { describeGil, readGil } from '../../studio/gil/index.js'
+import { gilToArchive } from '../../studio/gil/archive.js'
 
 const mcpDir = fileURLToPath(new URL('..', import.meta.url))
 const entry = join(mcpDir, 'index.js')
@@ -105,7 +107,7 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
       'look3_studio_transaction', 'look3_studio_history', 'look3_studio_template',
       'look3_animation_set', 'look3_animation_export', 'look3_studio_export',
       'look3_studio_play', 'look3_studio_ui_screenshot', 'look3_studio_play_screenshot', 'look3_studio_load',
-      'look3_gia_inspect', 'look3_gil_inspect',
+      'look3_gia_inspect', 'look3_gil_inspect', 'look3_gil_export',
       'look3_preview_status', 'look3_preview_open',
     ])
     const playArgsSchema = listed.result.tools.find((tool) => tool.name === 'look3_studio_play').inputSchema.properties.args
@@ -387,4 +389,55 @@ test('MCP gil inspect opens a synthetic archive without a project handle', async
   assert.equal(payload.tree, undefined)
   assert.equal(payload.uiEntries, undefined)
   assert.equal(payload.sceneEntities, undefined)
+})
+
+test('MCP gil export writes a new archive and leaves the source untouched', async t => {
+  const workspace = mkdtempSync(join(tmpdir(), 'look3-mcp-gilexport-')), server = startServer(workspace)
+  t.after(async () => { await stopServer(server); rmSync(workspace, { recursive: true, force: true }) })
+  const sourceFile = join(workspace, 'demo.gil')
+  writeFileSync(sourceFile, buildFullGil())
+  const sourceBytes = readFileSync(sourceFile)
+  // 预览存档走与 Web 的 gil-preview 同一条转换（.gil → look3 存档 JSON），只是这里直接落盘。
+  const archive = gilToArchive(describeGil(readGil(sourceFile)), { name: 'demo（只读预览）', sourceFile: 'demo.gil' })
+  mkdirSync(join(workspace, '预览'), { recursive: true })
+  writeFileSync(join(workspace, '预览', 'demo.gil预览.json'), JSON.stringify(archive) + '\n')
+
+  const opened = await server.request('tools/call', { name: 'look3_project_open', arguments: {} })
+  const handle = opened.result.structuredContent.handle
+  await server.request('tools/call', { name: 'look3_studio_load', arguments: { handle, path: '预览/demo.gil预览.json' } })
+  const before = await server.request('tools/call', { name: 'look3_studio_get', arguments: { handle } })
+  const revision = before.result.structuredContent.version
+  // 找 guid 103 那个控件的节点 id（预览会把 .gil 的 guid 带到节点上）。
+  const findNode = (node) => {
+    if (String(node?.guid) === '103') return node
+    for (const child of node?.children ?? []) {
+      const hit = findNode(child)
+      if (hit) return hit
+    }
+    return null
+  }
+  const target = findNode(before.result.structuredContent.root)
+  assert.ok(target, '预览存档里应有 guid 103 的控件')
+  await server.request('tools/call', {
+    name: 'look3_studio_patch',
+    arguments: { handle, op: { op: 'set', id: target.id, key: 'name', value: '摇杆位（改名）', expectedRevision: revision } },
+  })
+
+  const exported = await server.request('tools/call', { name: 'look3_gil_export', arguments: { handle } })
+  assert.equal(exported.result.isError, undefined, JSON.stringify(exported.result))
+  const payload = JSON.parse(exported.result.content[0].text)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.changed, 1)
+  assert.equal(payload.source, 'demo.gil')
+  assert.equal(payload.path, '导出/demo-写回.gil')
+  assert.ok(payload.bytes > 0)
+
+  // 源档一个字节都不能动；产物里只有那一个控件改了名。
+  assert.deepEqual(readFileSync(sourceFile), sourceBytes)
+  const written = readGil(join(workspace, '导出', 'demo-写回.gil'))
+  const parsed = describeGil(written)
+  assert.equal(parsed.ui.count, 5)
+  const names = new Map(parsed.uiEntries.map((entry) => [String(entry.guid), entry.name]))
+  assert.equal(names.get('103'), '摇杆位（改名）')
+  assert.equal(names.get('104'), '陌生控件')
 })

@@ -48,9 +48,9 @@ export async function smokeDshTools(workspace) {
     return result
   }
   try {
-    // 15 = 原来那 14 个 + look3_gil_inspect（3.5.0 加的）。这个数字是「真的装进宿主后注册了几个」，
-    // 一直写 14 会让四组包冒烟全部红在这一步；源码套件只看得到单元断言，抓不到它。
-    assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 15)
+    // 16 = 原来那 14 个 + look3_gil_inspect + look3_gil_export。这个数字是「真的装进宿主后注册了几个」，
+    // 写小了会让四组包冒烟全部红在这一步；源码套件只看得到单元断言，抓不到它。
+    assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
     const before = (await call('look3_studio_get')).value
     assert.equal(before.workspace.path, workspace)
     await call('look3_studio_patch', { op: { op: 'renameSave', name: 'Tool pipeline', expectedRevision: before.version } })
@@ -72,7 +72,7 @@ export async function smokeDshTools(workspace) {
     for (let cycle = 0; cycle < 2; cycle++) {
       await owner.restart()
       assert.equal(routes.size, registeredRouteCount)
-      assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 15)
+      assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
       assert.equal((await call('look3_studio_get')).value.save.name, '未命名存档')
     }
   } finally {
