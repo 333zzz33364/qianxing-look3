@@ -105,6 +105,10 @@ export function groupWorkspaceArchives(archives = []) {
 }
 
 const DEFAULT_WORKSPACE = { name: '默认工作区', path: '' }
+// 控件树虚拟滚动：行高与 CSS `.look2-tree-row{height:25px}` 对齐（改样式要一起改）；
+// 行数超过阈值才启用。放在模块作用域是为了 effect 里能直接用，不踩 const 的 TDZ。
+const TREE_ROW_HEIGHT = 25
+const TREE_VIRTUAL_MIN = 400
 const archivePath = value => String(value || '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, '')
 // .gil 是原档（只读预览），.json 才是编辑器存档：列表里两者混排，靠这个后缀区分。
 const isGilPath = value => /\.gil$/i.test(String(value || ''))
@@ -537,6 +541,8 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     // 控件树虚拟滚动：.gil 预览有 6,592 行，全量铺 DOM 会让展开/折叠都卡。
     const treeListRef = React.useRef(null)
     const [treeScroll, setTreeScroll] = React.useState({ top: 0, height: 0 })
+    // 渲染阶段算好「选中行在不在视窗内」，effect 只读 ref——这样不会在提前 return 的分支上踩 TDZ。
+    const treeSyncRef = React.useRef({ index: -1, virtual: false })
     const [collapsedTree, setCollapsedTree] = React.useState({})
     const [hiddenNodes, setHiddenNodes] = React.useState({})
     const [treeDragOver, setTreeDragOver] = React.useState('')
@@ -714,6 +720,18 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       window.addEventListener('resize', measure)
       return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
     }, [hiddenPanels.tree, snap?.tree?.length])
+    // 虚拟滚动之后，舞台点选的控件可能不在树的可视区里（行根本不在 DOM）。
+    // 选中变化时把它滚进视窗，否则「点了控件、树里找不到」。
+    React.useEffect(() => {
+      const list = treeListRef.current
+      const { index, virtual } = treeSyncRef.current
+      if (!list || !virtual || index < 0) return
+      const top = index * TREE_ROW_HEIGHT
+      if (top < list.scrollTop || top + TREE_ROW_HEIGHT > list.scrollTop + list.clientHeight) {
+        list.scrollTop = Math.max(0, top - list.clientHeight / 2 + TREE_ROW_HEIGHT / 2)
+        setTreeScroll(current => (current.top === list.scrollTop ? current : { ...current, top: list.scrollTop }))
+      }
+    }, [snap?.selectedId, snap?.tree?.length, treeScroll.height])
     React.useEffect(() => {
       const handle = event => {
         if (event.key === 'Escape') setShowErrors(false)
@@ -2498,7 +2516,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         style: parent ? stageNestedBoxStyle(box, parent) : stageBoxStyle(box),
         onPointerDown: event => boneCreateMode ? startBonePointer(event, box.id) : beginStageGesture(event, box, editMode === 'combined' ? 'move' : editMode),
         onPointerUp: finishStageGesture,
-        onDoubleClick: () => void selectControl(box.id) },
+        onDoubleClick: event => { event?.stopPropagation?.(); void selectControl(box.id) } },
       lean ? null : h('div', { className: `look2-box-backdrop ${box.kind}`, style: { opacity: stageBoxAlpha(box) } }),
       hasSubtree ? h('div', { className: 'look2-stage-subtree', style: { overflow: 'visible' } }, subtree) : null,
       lean ? null : h('div', { className: 'look2-box-outline' }),
@@ -2760,13 +2778,11 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       return item.name.toLocaleLowerCase().includes(query) || item.kind.toLocaleLowerCase().includes(query) || item.ancestorIds?.some(id => treeRowById.get(id)?.name.toLocaleLowerCase().includes(query))
     }) : snap.tree.filter(item => !item.ancestorIds?.some(id => collapsedTree[id]))
     // 控件树超过这个行数就只渲染视窗附近的行（上下用等高占位撑住滚动条）。
-    // 行高与 CSS `.look2-tree-row{height:25px}` 保持一致，改样式时要一起改。
-    const TREE_ROW_HEIGHT = 25
-    const TREE_VIRTUAL_MIN = 400
     const virtualTree = treeMatches.length > TREE_VIRTUAL_MIN && treeScroll.height > 0
     const treeStart = virtualTree ? Math.max(0, Math.floor(treeScroll.top / TREE_ROW_HEIGHT) - 10) : 0
     const treeEnd = virtualTree ? Math.min(treeMatches.length, Math.ceil((treeScroll.top + treeScroll.height) / TREE_ROW_HEIGHT) + 10) : treeMatches.length
     const treeRows = virtualTree ? treeMatches.slice(treeStart, treeEnd) : treeMatches
+    treeSyncRef.current = { virtual: virtualTree, index: virtualTree ? treeMatches.findIndex(item => item.id === snap.selectedId) : -1 }
     const trackGroups = snap.tree.filter(item => item.kind !== 'server-container').map(item => ({ nodeId: item.id, label: item.name, depth: item.depth, tracks: [] }))
     for (const track of allTracks) {
       const key = track.nodeId || ''

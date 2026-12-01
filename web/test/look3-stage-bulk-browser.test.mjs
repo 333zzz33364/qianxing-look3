@@ -118,6 +118,26 @@ test('a big stage drops decorative wrappers per control but keeps every box sele
     return true
   })()`)
   await browser.wait(`(document.querySelector('.look2-tree-list')?.textContent || '').includes('块1199')`, 10_000)
+
+  // 虚拟滚动之后，舞台点选必须把对应的树行滚进视窗，否则「点了控件、树里找不到」。
+  await browser.evaluate(`document.querySelector('button[title="适应画布"]').click()`)
+  await browser.wait(`document.querySelectorAll('.look2-box').length >= ${BOXES}`, 20_000)
+  await browser.evaluate(`(() => {
+    const boxes = [...document.querySelectorAll('.look2-box')]
+    // 取中间的控件：它的树行在列表中部，必须靠 sync 才进得了视窗。
+    boxes[Math.floor(boxes.length / 2)].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    return true
+  })()`)
+  await browser.wait(`(() => {
+    const row = document.querySelector('.look2-tree-row.sel')
+    const list = document.querySelector('.look2-tree-list')
+    if (!row || !list) return false
+    const r = row.getBoundingClientRect(), l = list.getBoundingClientRect()
+    return r.top >= l.top - 1 && r.bottom <= l.bottom + 1
+  })()`, 10_000)
+  const syncedRow = await browser.evaluate(`(document.querySelector('.look2-tree-row.sel')?.textContent || '').trim()`)
+  t.diagnostic(`selected tree row: ${syncedRow}`)
+  assert.ok(syncedRow.length > 0, '选中的控件行应出现在树的可视区内')
 })
 
 // 对照组：低于阈值的小工程仍然按原来的完整结构渲染（每个控件 4–5 个 div），
