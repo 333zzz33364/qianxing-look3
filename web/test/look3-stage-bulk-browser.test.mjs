@@ -102,6 +102,22 @@ test('a big stage drops decorative wrappers per control but keeps every box sele
   // 回到适应画布：所有控件必须回来，裁剪不是永久删除。
   await browser.evaluate(`document.querySelector('button[title="适应画布"]').click()`)
   await browser.wait(`document.querySelectorAll('.look2-box').length >= ${BOXES}`, 20_000)
+
+  // 控件树虚拟滚动：行数上万时只渲染视窗附近的行，滚动高度仍按总行数撑住。
+  const tree = await browser.evaluate(`(() => {
+    const list = document.querySelector('.look2-tree-list')
+    return { rows: document.querySelectorAll('.look2-tree-row').length, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight }
+  })()`)
+  t.diagnostic(`tree rows=${tree.rows} scrollHeight=${tree.scrollHeight} clientHeight=${tree.clientHeight}`)
+  assert.ok(tree.rows < 200, `控件树应虚拟滚动（实际渲染 ${tree.rows} 行）`)
+  assert.ok(tree.scrollHeight > BOXES * 20, `滚动高度要按总行数撑住（实际 ${tree.scrollHeight}）`)
+  await browser.evaluate(`(() => {
+    const list = document.querySelector('.look2-tree-list')
+    list.scrollTop = list.scrollHeight
+    list.dispatchEvent(new Event('scroll', { bubbles: true }))
+    return true
+  })()`)
+  await browser.wait(`(document.querySelector('.look2-tree-list')?.textContent || '').includes('块1199')`, 10_000)
 })
 
 // 对照组：低于阈值的小工程仍然按原来的完整结构渲染（每个控件 4–5 个 div），

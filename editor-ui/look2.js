@@ -534,6 +534,9 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const [showEventLog, setShowEventLog] = React.useState(false)
     const [contextMenu, setContextMenu] = React.useState(null)
     const [treeSearch, setTreeSearch] = React.useState('')
+    // 控件树虚拟滚动：.gil 预览有 6,592 行，全量铺 DOM 会让展开/折叠都卡。
+    const treeListRef = React.useRef(null)
+    const [treeScroll, setTreeScroll] = React.useState({ top: 0, height: 0 })
     const [collapsedTree, setCollapsedTree] = React.useState({})
     const [hiddenNodes, setHiddenNodes] = React.useState({})
     const [treeDragOver, setTreeDragOver] = React.useState('')
@@ -700,6 +703,17 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       window.addEventListener('resize', measure)
       return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
     }, [snap?.canvas?.width, snap?.canvas?.height, hiddenPanels.tree, hiddenPanels.animator, hiddenPanels.inspector])
+    // 控件树虚拟滚动要视窗高度：跟着树面板的显隐与尺寸变化重新量。
+    React.useEffect(() => {
+      const target = treeListRef.current
+      if (!target) return
+      const measure = () => setTreeScroll(current => (current.height === (target.clientHeight || 0) ? current : { ...current, height: target.clientHeight || 0 }))
+      measure()
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+      observer?.observe(target)
+      window.addEventListener('resize', measure)
+      return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
+    }, [hiddenPanels.tree, snap?.tree?.length])
     React.useEffect(() => {
       const handle = event => {
         if (event.key === 'Escape') setShowErrors(false)
@@ -2745,6 +2759,14 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       const query = treeSearch.toLocaleLowerCase()
       return item.name.toLocaleLowerCase().includes(query) || item.kind.toLocaleLowerCase().includes(query) || item.ancestorIds?.some(id => treeRowById.get(id)?.name.toLocaleLowerCase().includes(query))
     }) : snap.tree.filter(item => !item.ancestorIds?.some(id => collapsedTree[id]))
+    // 控件树超过这个行数就只渲染视窗附近的行（上下用等高占位撑住滚动条）。
+    // 行高与 CSS `.look2-tree-row{height:25px}` 保持一致，改样式时要一起改。
+    const TREE_ROW_HEIGHT = 25
+    const TREE_VIRTUAL_MIN = 400
+    const virtualTree = treeMatches.length > TREE_VIRTUAL_MIN && treeScroll.height > 0
+    const treeStart = virtualTree ? Math.max(0, Math.floor(treeScroll.top / TREE_ROW_HEIGHT) - 10) : 0
+    const treeEnd = virtualTree ? Math.min(treeMatches.length, Math.ceil((treeScroll.top + treeScroll.height) / TREE_ROW_HEIGHT) + 10) : treeMatches.length
+    const treeRows = virtualTree ? treeMatches.slice(treeStart, treeEnd) : treeMatches
     const trackGroups = snap.tree.filter(item => item.kind !== 'server-container').map(item => ({ nodeId: item.id, label: item.name, depth: item.depth, tracks: [] }))
     for (const track of allTracks) {
       const key = track.nodeId || ''
@@ -2772,7 +2794,10 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
           h('button', { title: '新建容器', onClick: () => addControl('container') }, '+'), h('button', { title: '折叠控件面板', onClick: () => setHiddenPanels(current => ({ ...current, tree: true })) }, '‹')))),
       !hiddenPanels.tree ? h(React.Fragment, null,
         h('div', { className: 'look2-tree-tools' }, h('input', { type: 'search', value: treeSearch, placeholder: '⌕ 搜索控件', 'aria-label': '搜索控件', onChange: event => setTreeSearch(event.target.value) })),
-        h('div', { className: 'look2-scroll look2-tree-list' }, treeMatches.map(item => {
+        h('div', { className: 'look2-scroll look2-tree-list', ref: treeListRef,
+          onScroll: virtualTree ? event => { const top = event.currentTarget.scrollTop; setTreeScroll(current => (current.top === top ? current : { ...current, top })) } : undefined },
+        virtualTree && treeStart > 0 ? h('div', { style: { height: `${treeStart * TREE_ROW_HEIGHT}px` } }) : null,
+        treeRows.map(item => {
           const locked = !!snap.editorLocks?.[item.id], hidden = !!hiddenNodes[hiddenNodeKey(item.id)]
           return h('div', { key: item.id, className: `look2-tree-row${item.id === snap.selectedId ? ' sel' : ''}${hidden ? ' hidden-node' : ''}${locked ? ' locked-node' : ''}${treeDragOver === item.id ? ' drag-over' : ''}`,
             style: { paddingLeft: `${4 + item.depth * 13}px` }, draggable: true, onDragStart: event => event.dataTransfer.setData('text/look2-node', item.id),
@@ -2782,7 +2807,8 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
             h('button', { className: 'tree-name', title: `${item.kind} · ${item.name}`, onClick: () => { if (boneCreateMode && item.kind === 'container') setBoneParent(item.id); return selectControl(item.id) } }, icon(['image', 'primitive'].includes(item.kind) ? 'image' : ['textbox', 'textwindow'].includes(item.kind) ? 'text' : item.kind === 'animation' ? 'sliders' : 'container', 15), `${item.name}`),
             h('button', { className: 'tree-action', title: hidden ? '在画布显示' : '在画布隐藏', onClick: () => setNodeHidden(item.id) }, icon(hidden ? 'eye-off' : 'eye', 14)),
             h('button', { className: 'tree-action tree-lock', title: locked ? '解锁' : '锁定', onClick: () => setNodeLocked(item.id, !locked) }, icon('lock', 13)))
-        })),
+        }),
+        virtualTree && treeEnd < treeMatches.length ? h('div', { style: { height: `${(treeMatches.length - treeEnd) * TREE_ROW_HEIGHT}px` } }) : null),
         h('div', { className: 'look2-tree-footer' },
           h('details', { className: 'look2-add-menu' }, h('summary', null, icon('plus'), '添加控件'),
             h('div', { className: 'look2-add' }, Object.entries(controlLabels).filter(([kind]) => clientTemplates || kind !== 'primitive').map(([kind, label]) => h('button', { key: kind, onClick: event => { event.currentTarget.closest('details')?.removeAttribute('open'); addControl(kind) } }, icon(kind === 'image' || kind === 'primitive' ? 'image' : 'container', 14), label)))),

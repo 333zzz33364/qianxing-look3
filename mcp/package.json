@@ -1,6 +1,6 @@
 {
   "name": "look3-mcp",
-  "version": "3.6.3",
+  "version": "3.6.4",
   "description": "MCP stdio server for the Qianxing UI simulator",
   "type": "module",
   "main": "dist/index.js",
