@@ -2415,23 +2415,34 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         children.push(box); stageChildrenById.set(parentId, children)
       } else stageRoots.push(box)
     }
+    // .gil 预览这类大工程：每个控件铺 4–5 个 div（背景板 / subtree / content / 描边），
+    // 娃娃机 6,592 个控件就是 2.6–3.3 万个节点，缩放和拖动都会卡。超过这个数就只留必要结构：
+    // 背景板与描边是纯装饰（选中框由 gizmo 单独画），降级的占位容器也不画文字。
+    const STAGE_BULK_BOXES = 800
+    const bulkStage = previewBoxes.length > STAGE_BULK_BOXES
+    const STAGE_LEAN_KINDS = ['textbox', 'textwindow', 'button', 'keyhint', 'animation', 'fullscreen']
     function renderStageNode(box, parent = null) {
       if (!box.visible || isNodeHidden(box.id)) return null
       const children = stageChildrenById.get(box.id) || []
       const renderedChildren = children.map(child => renderStageNode(child, box))
       const maskGuide = box.enableMask
         ? h('div', { className: `look2-mask-guides${box.reverseMaskArea ? ' reverse' : ''}`, style: { opacity: stageBoxAlpha(box) }, 'data-label': box.reverseMaskArea ? 'MASK ↺' : 'MASK' }) : null
-      return h('div', { key: box.id, className: `look2-box ${box.kind}${box.id === snap.selectedId ? ' sel' : ''}`,
+      const selected = box.id === snap.selectedId
+      const lean = bulkStage && !selected && box.kind !== 'image'
+      const showContent = !lean || STAGE_LEAN_KINDS.includes(box.kind)
+      const content = box.kind === 'image'
+        ? stageBoxContent(box, renderedChildren)
+        : showContent ? h('div', { className: 'look2-box-content', style: stageBoxContentStyle(box) }, stageBoxContent(box)) : null
+      const subtree = box.kind === 'image' ? content : [content, renderedChildren]
+      const hasSubtree = box.kind === 'image' || Boolean(content) || renderedChildren.some(Boolean)
+      return h('div', { key: box.id, className: `look2-box ${box.kind}${selected ? ' sel' : ''}${lean ? ' lean' : ''}`,
         style: parent ? stageNestedBoxStyle(box, parent) : stageBoxStyle(box),
         onPointerDown: event => boneCreateMode ? startBonePointer(event, box.id) : beginStageGesture(event, box, editMode === 'combined' ? 'move' : editMode),
         onPointerUp: finishStageGesture,
         onDoubleClick: () => void selectControl(box.id) },
-      h('div', { className: `look2-box-backdrop ${box.kind}`, style: { opacity: stageBoxAlpha(box) } }),
-      h('div', { className: 'look2-stage-subtree', style: { overflow: 'visible' } },
-        box.kind === 'image' ? stageBoxContent(box, renderedChildren) : [
-          h('div', { className: 'look2-box-content', style: stageBoxContentStyle(box) }, stageBoxContent(box)),
-          renderedChildren]),
-      h('div', { className: 'look2-box-outline' }),
+      lean ? null : h('div', { className: `look2-box-backdrop ${box.kind}`, style: { opacity: stageBoxAlpha(box) } }),
+      hasSubtree ? h('div', { className: 'look2-stage-subtree', style: { overflow: 'visible' } }, subtree) : null,
+      lean ? null : h('div', { className: 'look2-box-outline' }),
       maskGuide)
     }
     const bones = boneView ? previewBoxes.flatMap(box => {

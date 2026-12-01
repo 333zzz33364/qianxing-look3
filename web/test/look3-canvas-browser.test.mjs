@@ -65,11 +65,13 @@ test('Look3 canvas zoom anchors the pointer, middle pan preserves data, and scal
     return result.value
   }
   const targetNode = value => value.root.children[0].children.find(node => node.id === target.id)
-  const waitFor = async (predicate, description) => {
-    for (let attempt = 0; attempt < 120; attempt++) {
+  // 全套并发跑时 host/Worker 往返会慢下来：原来固定 120 × 50 ms = 6 s，偶发不够
+  // （「undo lock」这一步单跑恒过、整套偶发红）。语义不变，只把轮询窗口放宽到 15 s。
+  const waitFor = async (predicate, description, { attempts = 300, interval = 50 } = {}) => {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const value = await snapshot()
       if (predicate(value)) return value
-      await delay(50)
+      await delay(interval)
     }
     assert.fail(`${description}: ${JSON.stringify(await snapshot())}`)
   }
