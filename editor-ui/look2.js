@@ -2421,13 +2421,58 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const STAGE_BULK_BOXES = 800
     const bulkStage = previewBoxes.length > STAGE_BULK_BOXES
     const STAGE_LEAN_KINDS = ['textbox', 'textwindow', 'button', 'keyhint', 'animation', 'fullscreen']
+    // 视口裁剪（只对 bulkStage 生效）：缩放到 1 倍以上时屏幕里只剩一小块画布，
+    // 其余控件留在 DOM 里纯属掉帧。判据用「子树包围盒」——父级在视口外，子级必然也在，
+    // 所以整棵子树可以一起跳过；包围盒也覆盖了旋转与描边，不会裁掉压边的东西。
+    // 首帧 stageSize 还是初始值 1×1，这时不裁，免得先闪一下空舞台。
+    const stageMeasured = stageSize.width > 40 && stageSize.height > 40
+    const visibleCanvas = bulkStage && stageMeasured ? (() => {
+      const scale = stageScale || 1
+      const stageLeft = stageSize.width / 2 + pan.x - stageCssWidth / 2
+      const stageTop = stageSize.height / 2 + pan.y - stageCssHeight / 2
+      const pad = 24 / scale
+      return {
+        minX: -stageLeft / scale - pad,
+        maxX: (stageSize.width - stageLeft) / scale + pad,
+        minY: snap.canvas.height - (stageSize.height - stageTop) / scale - pad,
+        maxY: snap.canvas.height + stageTop / scale + pad,
+      }
+    })() : null
+    const stageBounds = new Map()
+    if (visibleCanvas) {
+      const visit = (box) => {
+        const radius = Math.hypot(Number(box.width) || 0, Number(box.height) || 0) / 2
+        let bounds = {
+          minX: (Number(box.left) || 0) - radius,
+          maxX: (Number(box.left) || 0) + (Number(box.width) || 0) + radius,
+          minY: (Number(box.bottom) || 0) - radius,
+          maxY: (Number(box.bottom) || 0) + (Number(box.height) || 0) + radius,
+        }
+        for (const child of stageChildrenById.get(box.id) || []) {
+          const inner = visit(child)
+          bounds = { minX: Math.min(bounds.minX, inner.minX), maxX: Math.max(bounds.maxX, inner.maxX), minY: Math.min(bounds.minY, inner.minY), maxY: Math.max(bounds.maxY, inner.maxY) }
+        }
+        stageBounds.set(box.id, bounds)
+        return bounds
+      }
+      for (const root of stageRoots) visit(root)
+    }
+    const inViewport = (box) => {
+      if (!visibleCanvas) return true
+      const bounds = stageBounds.get(box.id)
+      if (!bounds) return true
+      return bounds.minX <= visibleCanvas.maxX && bounds.maxX >= visibleCanvas.minX
+        && bounds.minY <= visibleCanvas.maxY && bounds.maxY >= visibleCanvas.minY
+    }
     function renderStageNode(box, parent = null) {
       if (!box.visible || isNodeHidden(box.id)) return null
+      const selected = box.id === snap.selectedId
+      // 选中的控件永远画出来，否则属性面板改完看不到效果。
+      if (!selected && !inViewport(box)) return null
       const children = stageChildrenById.get(box.id) || []
       const renderedChildren = children.map(child => renderStageNode(child, box))
       const maskGuide = box.enableMask
         ? h('div', { className: `look2-mask-guides${box.reverseMaskArea ? ' reverse' : ''}`, style: { opacity: stageBoxAlpha(box) }, 'data-label': box.reverseMaskArea ? 'MASK ↺' : 'MASK' }) : null
-      const selected = box.id === snap.selectedId
       const lean = bulkStage && !selected && box.kind !== 'image'
       const showContent = !lean || STAGE_LEAN_KINDS.includes(box.kind)
       const content = box.kind === 'image'

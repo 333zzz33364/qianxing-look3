@@ -3265,7 +3265,7 @@
  "projectStatus": "local-stage-complete-external-pending",
  "projectComplete": false,
  "checkpoint": "look3-workspace/整合/20261030-上游适配与落账/验证汇总-20261030.json",
- "note": "【未读】2026-10-30落账：3.1.1本地候选完成上游Look 14提交与UI编辑器5提交逐项核对；新增Harness 0.2.1适配（persona去除cwd变量、peer范围、0.2.1包冒烟组）并补editor-ui控件索引号段校验；完整回归832项0失败、三产品构建打包、dsh-tools 0.1.0-rc.6/0.2.0-rc.2/0.2.1-rc.2三组隔离安装冒烟通过。正式/外部验收仍pending，acceptedCommit保持null。 2026-11-30落账：本轮移植上游 Look 1 号仓库 5 个提交（轮廓/羽化/区域反转遮罩、动效平面层序、父子倾转与 Z 投影、Lua 图片类型与径向填充、页面逐帧驱动与单驱动者租约）＋#30 图片类型假 React 用例＋harness smoke 受保护路由登录；node 全仓 948 通过 0 失败，真实浏览器全套 83 通过 0 失败 6 跳过，四个 dsh-tools 版本包冒烟与 DSH 0.2.2-rc.1 宿主 smoke 通过；3.4.0 三包已重打。正式/外部验收仍 pending，acceptedCommit 保持 null。 2026-12-01 落账：3.6.0 打包与回归。fullRegression 1029 项（987 通过 / 42 跳过 / 0 失败）、浏览器 92 项（88 通过 / 4 跳过 / 0 失败）、四组包冒烟 20 项 PASS、三包 SHA256 已入 pack 字段。 2026-12-01 3.6.1：新增 MCP/DSH 工具 look3_gil_export（把工程改动写回 .gil 新档）与 npm 脚本 test:browser（自找浏览器、串行跑浏览器套件）；node 全仓 1030 项 988 通过 0 失败、浏览器 92 项 88 通过 4 跳过、四组包冒烟 20 项 PASS。 2026-12-01 3.6.2：舞台大工程精简结构（>800 控件时不铺背景板/描边，1,201 个控件的舞台节点从 6.02/控件降到 1.01/控件）＋ look3-canvas-browser 的 undo 轮询窗口放宽到 15 s；node 全仓 1032 项 990 通过 0 失败、浏览器 94 项 90 通过 4 跳过、四组包冒烟 20 项 PASS。",
+ "note": "【未读】2026-10-30落账：3.1.1本地候选完成上游Look 14提交与UI编辑器5提交逐项核对；新增Harness 0.2.1适配（persona去除cwd变量、peer范围、0.2.1包冒烟组）并补editor-ui控件索引号段校验；完整回归832项0失败、三产品构建打包、dsh-tools 0.1.0-rc.6/0.2.0-rc.2/0.2.1-rc.2三组隔离安装冒烟通过。正式/外部验收仍pending，acceptedCommit保持null。 2026-11-30落账：本轮移植上游 Look 1 号仓库 5 个提交（轮廓/羽化/区域反转遮罩、动效平面层序、父子倾转与 Z 投影、Lua 图片类型与径向填充、页面逐帧驱动与单驱动者租约）＋#30 图片类型假 React 用例＋harness smoke 受保护路由登录；node 全仓 948 通过 0 失败，真实浏览器全套 83 通过 0 失败 6 跳过，四个 dsh-tools 版本包冒烟与 DSH 0.2.2-rc.1 宿主 smoke 通过；3.4.0 三包已重打。正式/外部验收仍 pending，acceptedCommit 保持 null。 2026-12-01 落账：3.6.0 打包与回归。fullRegression 1029 项（987 通过 / 42 跳过 / 0 失败）、浏览器 92 项（88 通过 / 4 跳过 / 0 失败）、四组包冒烟 20 项 PASS、三包 SHA256 已入 pack 字段。 2026-12-01 3.6.1：新增 MCP/DSH 工具 look3_gil_export（把工程改动写回 .gil 新档）与 npm 脚本 test:browser（自找浏览器、串行跑浏览器套件）；node 全仓 1030 项 988 通过 0 失败、浏览器 92 项 88 通过 4 跳过、四组包冒烟 20 项 PASS。 2026-12-01 3.6.2：舞台大工程精简结构（>800 控件时不铺背景板/描边，1,201 个控件的舞台节点从 6.02/控件降到 1.01/控件）＋ look3-canvas-browser 的 undo 轮询窗口放宽到 15 s；node 全仓 1032 项 990 通过 0 失败、浏览器 94 项 90 通过 4 跳过、四组包冒烟 20 项 PASS。 2026-12-01 3.6.3：舞台视口裁剪（放大 3 倍后 1,201 控件只剩 337 个在 DOM 里）＋ test-browser 改逐文件子进程（单文件超时 240 s，不再整套挂住）；node 全仓 1032 项 988 通过 44 跳过 0 失败、浏览器 90 通过 4 跳过 0 失败、三包 3.6.3。",
  "progressReport": "look3-workspace/整合/20261130-浏览器与340/验证汇总-20261130.json",
  "currentLocalEvidence": {
   "fullRegression": {
@@ -3331,15 +3331,15 @@
    ],
    "totals": {
     "tests": 1032,
-    "pass": 990,
+    "pass": 988,
     "fail": 0,
     "cancelled": 0,
-    "skipped": 42
+    "skipped": 44
    },
    "skips": [
     "42 项 web 用例需要真实浏览器（QXQY_BROWSER）或未配置的上游编辑器 DOM / Electron 平台条件"
    ],
-   "log": "look3-workspace/整合/20261201-360回归/全仓回归-3.6.1-nodeonly.log",
+   "log": "look3-workspace/整合/20261201-360回归/全仓回归-363.log",
    "finalSource": true,
    "includesBuilds": [
     "web",
@@ -3347,7 +3347,7 @@
    ]
   },
   "browserRegression": {
-   "command": "node scripts/test-browser.mjs",
+   "command": "node scripts/test-browser.mjs（逐文件独立进程，单文件超时 240 s）",
    "tests": 94,
    "pass": 90,
    "fail": 0,
@@ -3357,7 +3357,7 @@
     "未配置 QXQY_ELECTRON 的 Desktop 用例",
     "未配置 QXQY_UPSTREAM_EDITOR_DOM 的两条上游编辑器用例"
    ],
-   "log": "look3-workspace/整合/20261201-360回归/浏览器套件-3.6.2.log",
+   "log": "look3-workspace/整合/20261201-360回归/浏览器套件-363b.log",
    "covers": [
     "GPU/PNG 层级投影、遮罩与视口增量一致",
     "帧率切换、单帧步进与选择记忆",
@@ -3367,9 +3367,10 @@
     "Look3 桌面/1280×720/1920×1080/390×844 全链路 UI",
     "模板 GIA 导入、改名、重索引与实例化",
     ".gil 只读预览入口：填路径 → 转换 → 树里出现控件 → 导出按钮可用",
-    "大工程舞台精简结构（>800 控件不再铺背景板/描边，每控件 1.01 个节点，小工程仍 6.02）"
+    "大工程舞台精简结构（>800 控件不再铺背景板/描边，每控件 1.01 个节点，小工程仍 6.02）",
+    "舞台视口裁剪：放大 3 倍后 1,201 个控件只剩 337 个在 DOM 里，回到适应画布全部回来"
    ],
-   "flakeNote": "3.6.2 全套 94 项 90 通过 4 跳过 0 失败。此前长跑下偶发的三处已在单跑复检通过：signal-params-browser（debug 面板撞 90 s 超时）、look3-script-pages-browser 390x844（editor.js 未捕获异常）、look3-canvas-browser（undo lock 轮询窗口 6 s 不够，已放宽到 15 s）。"
+   "flakeNote": "50 个文件逐文件跑：失败 0、超时 0、425 s。此前「一次性交给 test runner」时，任一用例超时没收干净 Chrome 就会让整段挂住（实测两次 10–20 分钟无输出），现已改成逐文件子进程 + 单文件超时。"
   },
   "build": {
    "command": "node scripts/build.mjs",
@@ -3382,18 +3383,18 @@
    "artifacts": [
     {
      "product": "dsh-plugin",
-     "filename": "look3-dsh-plugin-3.6.2.tgz",
-     "sha256": "f76f1e69abc32ee937dd4ed0a28d2723a0625c14a11d24ac95c829771e218f1a"
+     "filename": "look3-dsh-plugin-3.6.3.tgz",
+     "sha256": "71ed2d00c1dfd3b027cc20a16073a9293d3a695d26a07eeedab8eef49b6dd70a"
     },
     {
      "product": "mcp",
-     "filename": "look3-mcp-3.6.2.tgz",
-     "sha256": "6b1d539e37d5fc41105985dca43f7abf0955aa64fad5f6b0007a687c05199c9e"
+     "filename": "look3-mcp-3.6.3.tgz",
+     "sha256": "17ea81feb2fee3853c7575b7db382c1aca2aa59ff071b0fb634daa0e10f19e6c"
     },
     {
      "product": "web",
-     "filename": "look3-web-3.6.2.tgz",
-     "sha256": "6655a9600a096cc2c98c60c7aa3339d173f7d7b0d86f0d9ace25d5c7fa89c50c"
+     "filename": "look3-web-3.6.3.tgz",
+     "sha256": "76a88cb45b5e9a49c5a1122f2557f660ea6ec8fa4c53423877781b0bd9b839c5"
     }
    ]
   },

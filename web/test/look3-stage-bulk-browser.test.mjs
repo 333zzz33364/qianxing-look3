@@ -30,7 +30,7 @@ test('a big stage drops decorative wrappers per control but keeps every box sele
     delete node.textbox
     delete node.imageId
     for (const transform of Object.values(node.transformByPlatform)) {
-      transform.offset = { x: (index % 40) * 40 - 800, y: Math.floor(index / 40) * 40 - 600 }
+      transform.offset = { x: (index % 40) * 34 - 680, y: Math.floor(index / 40) * 28 - 406 }
       transform.size = { x: 36, y: 36 }
     }
     return node
@@ -86,6 +86,22 @@ test('a big stage drops decorative wrappers per control but keeps every box sele
   })()`)
   assert.equal(selected.lean, false, '选中的控件应是完整结构')
   assert.equal(selected.backdrop, true, '选中的控件应带回背景板或内容层')
+
+  // 视口裁剪：放大到 3 倍左右，屏幕里只剩中间一小块，视口外的子树整棵不画。
+  for (let step = 0; step < 8; step += 1) await browser.evaluate(`document.querySelector('button[title="放大"]').click()`)
+  await browser.wait(`document.querySelectorAll('.look2-box').length < ${BOXES} * 0.5`, 20_000)
+  const zoomed = await browser.evaluate(`({
+    boxes: document.querySelectorAll('.look2-box').length,
+    selectedStillThere: !!document.querySelector('.look2-box.sel'),
+    total: document.querySelectorAll('.look2-box').length,
+  })`)
+  t.diagnostic(`zoomed in: boxes=${zoomed.boxes}`)
+  assert.ok(zoomed.boxes < BOXES * 0.5, `放大后应裁掉视口外的控件（还剩 ${zoomed.boxes}）`)
+  assert.equal(zoomed.selectedStillThere, true, '选中的控件不能被裁掉')
+
+  // 回到适应画布：所有控件必须回来，裁剪不是永久删除。
+  await browser.evaluate(`document.querySelector('button[title="适应画布"]').click()`)
+  await browser.wait(`document.querySelectorAll('.look2-box').length >= ${BOXES}`, 20_000)
 })
 
 // 对照组：低于阈值的小工程仍然按原来的完整结构渲染（每个控件 4–5 个 div），
@@ -107,7 +123,7 @@ test('a small stage keeps the full decoration per control', {
     delete node.text
     delete node.textbox
     for (const transform of Object.values(node.transformByPlatform)) {
-      transform.offset = { x: (index % 40) * 40 - 800, y: Math.floor(index / 40) * 40 - 600 }
+      transform.offset = { x: (index % 40) * 34 - 680, y: Math.floor(index / 40) * 28 - 406 }
       transform.size = { x: 36, y: 36 }
     }
     return node
