@@ -65,6 +65,9 @@ test('ui: sections decode into a tree with parents, children, sizes and platform
   assert.equal(icon.imageId, 110033, '图片素材编号在 Data.503.31.2')
   assert.equal(icon.platforms[1].platformName, '触屏')
   assert.deepEqual(icon.platforms[1].rect.pivot, { x: 0.5, y: 0.5 })
+  // 旋转在 RectTransform.508.3，单位度；键盘平台没转。
+  assert.equal(icon.platforms[1].rect.rotation.z, -30)
+  assert.equal(icon.platforms[0].rect.rotation.z, 0)
   assert.equal(icon.transformKind, 'custom')
 })
 
@@ -387,15 +390,21 @@ test('export: the level name is written only when the user changed it', () => {
 })
 
 test('export: rotation and control count changes are refused, not silently dropped', () => {
-  // 旋转：段 9 的 RectTransform 里没有这个字段，只能拒绝。
+  // 旋转：字段是 RectTransform.508.3（度），读得出但写回还没接，所以「改过角度」只能拒绝。
   const { gil, studio } = previewStudio()
   const root = studio.get().root
+  // 源档自带的角度不算改动：预览会把 -30° 读进来，这里必须仍然可以正常导出（changed 0）。
+  const untouched = buildGilExport(gil, root)
+  assert.equal(untouched.blocked, false, '源档自带的角度不该被当成改动')
+  assert.equal(untouched.changed, 0)
   const rotated = nodeByGuid(root, 101)
+  assert.equal(rotated.transformByPlatform.TOUCHSCREEN.rotation.z, -30, '预览应按源档角度摆正')
   rotated.transformByPlatform.TOUCHSCREEN.rotation.z = 30
   const blocked = buildGilExport(gil, root)
   assert.equal(blocked.blocked, true)
   assert.equal(blocked.buffer, null)
   assert.deepEqual(blocked.unsupported.map((row) => row.guid), ['101'])
+  assert.deepEqual(blocked.unsupported[0].fields, ['触屏.旋转 Z'])
 
   // 删掉一个控件：guid 集合对不上，同样拒绝。
   const { gil: gil2, studio: studio2 } = previewStudio()

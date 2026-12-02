@@ -3,7 +3,8 @@
 // 边界（实测出来的，不是拍脑袋）：别的段按 guid 引用控件，所以
 //   * 不增删控件（guid 集合必须一致）；
 //   * 能写：名字、文本框文案、字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放）；
-//   * 不能写：旋转（段 9 的 RectTransform 里没有旋转字段）、动画/图片素材等未建模字段。
+//   * 不能写：旋转 Z（字段在 `RectTransform.508.3`，度；读得出来，写回还没接）、X/Y 倾转（段 9 里没有）、
+//     动画/图片素材等未建模字段。
 
 import { PLATFORMS } from '../constants.js'
 import { levelName, parseGil } from './container.js'
@@ -51,9 +52,13 @@ function geometryEdits(entry, node) {
     if (rect.size && !sameVector(rect.size, transform.size)) edit.size = { x: Number(transform.size?.x ?? 0), y: Number(transform.size?.y ?? 0) }
     if (rect.scale && !sameVector(rect.scale, transform.scale, ['x', 'y', 'z'])) edit.scale = { x: Number(transform.scale?.x ?? 1), y: Number(transform.scale?.y ?? 1), z: Number(transform.scale?.z ?? 1) }
     if (Object.keys(edit).length) rects[platform.platform] = edit
-    // 旋转在段 9 的 RectTransform 里没有对应字段（预览也不读它），改了就只能拒绝。
-    if (transform.rotation && ['x', 'y', 'z'].some((axis) => Math.abs(Number(transform.rotation[axis] ?? 0)) > EPSILON)) {
-      unsupported.push(`${platform.platformName}.旋转`)
+    // 段 9 只存绕 Z 的角度（RectTransform.508.3，单位度），X/Y 倾转没有对应字段。
+    // 预览现在会把源档的 Z 读进来，所以判定是「和源档不一样才拒」——源档自带的角度不算改动。
+    if (Math.abs(Number(transform.rotation?.z ?? 0) - Number(rect.rotation?.z ?? 0)) > EPSILON) {
+      unsupported.push(`${platform.platformName}.旋转 Z`)
+    }
+    for (const axis of ['x', 'y']) {
+      if (Math.abs(Number(transform.rotation?.[axis] ?? 0)) > EPSILON) unsupported.push(`${platform.platformName}.旋转 ${axis.toUpperCase()}`)
     }
   }
   return { rects, unsupported }

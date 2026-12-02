@@ -9,13 +9,15 @@ import { encodeVarint, encodeBytesField, encodeStringField, encodeField } from '
 const vec2 = (x, y) => Buffer.concat([encodeField(501, 5, x), encodeField(502, 5, y)])
 const vec3 = (x, y, z) => Buffer.concat([encodeField(1, 5, x), encodeField(2, 5, y), encodeField(3, 5, z)])
 
-const rect = ({ size = null, anchorMin = [0, 0], anchorMax = [1, 1] } = {}) => {
+const rect = ({ size = null, anchorMin = [0, 0], anchorMax = [1, 1], rotation = null } = {}) => {
   const parts = [
     encodeBytesField(501, vec3(1, 1, 1)),
     encodeBytesField(502, vec2(anchorMin[0], anchorMin[1])),
     encodeBytesField(503, vec2(anchorMax[0], anchorMax[1])),
   ]
   if (size) parts.push(encodeBytesField(505, vec2(size[0], size[1])), encodeBytesField(506, vec2(0.5, 0.5)))
+  // 旋转在 508 = { 3: float32 度 }，和真实存档同构（见 studio/gil/ui.js 的 readRotation）。
+  if (rotation !== null) parts.push(encodeBytesField(508, encodeField(3, 5, rotation)))
   return Buffer.concat(parts)
 }
 
@@ -133,7 +135,8 @@ export function buildGil() {
       rows: [
         dataRow(2, 3, { name: '图标' }),
         dataRow(21, 4, { imageId: 110033 }),
-        dataRow(1, 5, { platforms: [{ index: 0, transform: rect() }, { index: 1, transform: rect({ size: [120, 64] }) }] }),
+        // 触屏平台转了 -30°：读路径与「预览按角度摆正」都以这一条为锚。
+        dataRow(1, 5, { platforms: [{ index: 0, transform: rect() }, { index: 1, transform: rect({ size: [120, 64], rotation: -30 }) }] }),
       ],
     }),
     wrapper({

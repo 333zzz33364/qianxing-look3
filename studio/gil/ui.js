@@ -135,6 +135,19 @@ function readVector(bytes, tags) {
   return tags.length === 2 ? { x: values[0], y: values[1] } : { x: values[0], y: values[1], z: values[2] }
 }
 
+// 旋转藏在 RectTransform.508 = { 3: float32 } 里，单位是**度**（不是弧度）。
+// 实测 21 份存档 18,144 条：取值全是 ±350 内的度数，45 / -45 / 90 / -90 / 180 / 75 / 105，
+// 以及旋转出来的 atan 值 -26.565 / 153.435（=180-26.565）。没有这一项就是 0°。
+function readRotation(bytes) {
+  if (!bytes) return 0
+  let fields
+  try { fields = parseFields(bytes) } catch { return 0 }
+  const field = fields.find((item) => item.tag === 3)
+  if (!field) return 0
+  if (typeof field.value === 'number') return field.value
+  return Buffer.isBuffer(field.value) && field.value.length >= 4 ? field.value.readFloatLE(0) : 0
+}
+
 function readRect(bytes) {
   const fields = parseFields(bytes)
   const bytes5 = (tag) => takeBytes(fields, tag)?.value ?? null
@@ -145,6 +158,8 @@ function readRect(bytes) {
     offset: readVector(bytes5(504), [501, 502]),
     size: readVector(bytes5(505), [501, 502]),
     pivot: readVector(bytes5(506), [501, 502]),
+    // 只有绕 Z 的一个角；X/Y 倾转不在段 9 里（实测各平台三个轴里只存了这一个数）。
+    rotation: { z: readRotation(bytes5(508)) },
   }
 }
 

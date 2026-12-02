@@ -36,7 +36,8 @@ function transformOf(rect, size) {
   }
   return {
     scale: rect.scale ?? { x: 1, y: 1, z: 1 },
-    rotation: { x: 0, y: 0, z: 0 },
+    // 段 9 只存绕 Z 的角度（度），X/Y 倾转没有；不读它的话舞台上层级朝向会全歪。
+    rotation: { x: 0, y: 0, z: Number(rect.rotation?.z ?? 0) || 0 },
     anchorMin: rect.anchorMin ?? { x: 0, y: 0 },
     anchorMax: rect.anchorMax ?? { x: 1, y: 1 },
     offset: rect.offset ?? { x: 0, y: 0 },
