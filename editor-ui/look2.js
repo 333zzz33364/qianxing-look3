@@ -105,9 +105,6 @@ export function groupWorkspaceArchives(archives = []) {
 }
 
 const DEFAULT_WORKSPACE = { name: '默认工作区', path: '' }
-// 控件树虚拟滚动：行高与 CSS `.look2-tree-row{height:25px}` 对齐（改样式要一起改）；
-// 行数超过阈值才启用。放在模块作用域是为了 effect 里能直接用，不踩 const 的 TDZ。
-const TREE_ROW_HEIGHT = 25
 const TREE_VIRTUAL_MIN = 400
 const archivePath = value => String(value || '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, '')
 // .gil 是原档（只读预览），.json 才是编辑器存档：列表里两者混排，靠这个后缀区分。
@@ -540,7 +537,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const [treeSearch, setTreeSearch] = React.useState('')
     // 控件树虚拟滚动：.gil 预览有 6,592 行，全量铺 DOM 会让展开/折叠都卡。
     const treeListRef = React.useRef(null)
-    const [treeScroll, setTreeScroll] = React.useState({ top: 0, height: 0 })
+    const [treeScroll, setTreeScroll] = React.useState({ top: 0, height: 0, rowPitch: 0, paddingTop: 0 })
     // 渲染阶段算好「选中行在不在视窗内」，effect 只读 ref——这样不会在提前 return 的分支上踩 TDZ。
     const treeSyncRef = React.useRef({ index: -1, virtual: false })
     const stagePreviewRef = React.useRef(null)
@@ -714,25 +711,33 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     React.useEffect(() => {
       const target = treeListRef.current
       if (!target) return
-      const measure = () => setTreeScroll(current => (current.height === (target.clientHeight || 0) ? current : { ...current, height: target.clientHeight || 0 }))
+      const measure = () => {
+        const row = target.querySelector('.look2-tree-row')
+        const height = target.clientHeight
+        const top = target.scrollTop
+        const rowPitch = row ? row.getBoundingClientRect().height + parseFloat(getComputedStyle(row).marginBottom) : 0
+        const paddingTop = parseFloat(getComputedStyle(target).paddingTop)
+        setTreeScroll(current => current.top === top && current.height === height && current.rowPitch === rowPitch && current.paddingTop === paddingTop
+          ? current : { top, height, rowPitch, paddingTop })
+      }
       measure()
       const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
       observer?.observe(target)
       window.addEventListener('resize', measure)
       return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
-    }, [hiddenPanels.tree, snap?.tree?.length])
+    }, [hiddenPanels.tree, snap?.tree?.length, treeSearch, collapsedTree])
     // 虚拟滚动之后，舞台点选的控件可能不在树的可视区里（行根本不在 DOM）。
     // 选中变化时把它滚进视窗，否则「点了控件、树里找不到」。
     React.useEffect(() => {
       const list = treeListRef.current
       const { index, virtual } = treeSyncRef.current
       if (!list || !virtual || index < 0) return
-      const top = index * TREE_ROW_HEIGHT
-      if (top < list.scrollTop || top + TREE_ROW_HEIGHT > list.scrollTop + list.clientHeight) {
-        list.scrollTop = Math.max(0, top - list.clientHeight / 2 + TREE_ROW_HEIGHT / 2)
+      const top = treeScroll.paddingTop + index * treeScroll.rowPitch
+      if (top < list.scrollTop || top + treeScroll.rowPitch > list.scrollTop + list.clientHeight) {
+        list.scrollTop = Math.max(0, top - list.clientHeight / 2 + treeScroll.rowPitch / 2)
         setTreeScroll(current => (current.top === list.scrollTop ? current : { ...current, top: list.scrollTop }))
       }
-    }, [snap?.selectedId, snap?.tree?.length, treeScroll.height])
+    }, [snap?.selectedId, snap?.tree?.length, treeScroll.height, treeScroll.rowPitch, treeScroll.paddingTop])
     React.useEffect(() => {
       const handle = event => {
         if (event.key === 'Escape') setShowErrors(false)
@@ -2832,9 +2837,10 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       return item.name.toLocaleLowerCase().includes(query) || item.kind.toLocaleLowerCase().includes(query) || item.ancestorIds?.some(id => treeRowById.get(id)?.name.toLocaleLowerCase().includes(query))
     }) : snap.tree.filter(item => !item.ancestorIds?.some(id => collapsedTree[id]))
     // 控件树超过这个行数就只渲染视窗附近的行（上下用等高占位撑住滚动条）。
-    const virtualTree = treeMatches.length > TREE_VIRTUAL_MIN && treeScroll.height > 0
-    const treeStart = virtualTree ? Math.max(0, Math.floor(treeScroll.top / TREE_ROW_HEIGHT) - 10) : 0
-    const treeEnd = virtualTree ? Math.min(treeMatches.length, Math.ceil((treeScroll.top + treeScroll.height) / TREE_ROW_HEIGHT) + 10) : treeMatches.length
+    const virtualTree = treeMatches.length > TREE_VIRTUAL_MIN && treeScroll.height > 0 && treeScroll.rowPitch > 0
+    const treeOffset = Math.max(0, Math.min(treeScroll.top - treeScroll.paddingTop, treeMatches.length * treeScroll.rowPitch - treeScroll.height))
+    const treeStart = virtualTree ? Math.max(0, Math.floor(treeOffset / treeScroll.rowPitch) - 10) : 0
+    const treeEnd = virtualTree ? Math.min(treeMatches.length, Math.ceil((treeOffset + treeScroll.height) / treeScroll.rowPitch) + 10) : treeMatches.length
     const treeRows = virtualTree ? treeMatches.slice(treeStart, treeEnd) : treeMatches
     treeSyncRef.current = { virtual: virtualTree, index: virtualTree ? treeMatches.findIndex(item => item.id === snap.selectedId) : -1 }
     const trackGroups = snap.tree.filter(item => item.kind !== 'server-container').map(item => ({ nodeId: item.id, label: item.name, depth: item.depth, tracks: [] }))
@@ -2866,7 +2872,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         h('div', { className: 'look2-tree-tools' }, h('input', { type: 'search', value: treeSearch, placeholder: '⌕ 搜索控件', 'aria-label': '搜索控件', onChange: event => setTreeSearch(event.target.value) })),
         h('div', { className: 'look2-scroll look2-tree-list', ref: treeListRef,
           onScroll: virtualTree ? event => { const top = event.currentTarget.scrollTop; setTreeScroll(current => (current.top === top ? current : { ...current, top })) } : undefined },
-        virtualTree && treeStart > 0 ? h('div', { style: { height: `${treeStart * TREE_ROW_HEIGHT}px` } }) : null,
+        virtualTree && treeStart > 0 ? h('div', { style: { height: `${treeStart * treeScroll.rowPitch}px` } }) : null,
         treeRows.map(item => {
           const locked = !!snap.editorLocks?.[item.id], hidden = !!hiddenNodes[hiddenNodeKey(item.id)]
           return h('div', { key: item.id, className: `look2-tree-row${item.id === snap.selectedId ? ' sel' : ''}${hidden ? ' hidden-node' : ''}${locked ? ' locked-node' : ''}${treeDragOver === item.id ? ' drag-over' : ''}`,
@@ -2878,7 +2884,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
             h('button', { className: 'tree-action', title: hidden ? '在画布显示' : '在画布隐藏', onClick: () => setNodeHidden(item.id) }, icon(hidden ? 'eye-off' : 'eye', 14)),
             h('button', { className: 'tree-action tree-lock', title: locked ? '解锁' : '锁定', onClick: () => setNodeLocked(item.id, !locked) }, icon('lock', 13)))
         }),
-        virtualTree && treeEnd < treeMatches.length ? h('div', { style: { height: `${(treeMatches.length - treeEnd) * TREE_ROW_HEIGHT}px` } }) : null),
+        virtualTree && treeEnd < treeMatches.length ? h('div', { style: { height: `${(treeMatches.length - treeEnd) * treeScroll.rowPitch}px` } }) : null),
         h('div', { className: 'look2-tree-footer' },
           h('details', { className: 'look2-add-menu' }, h('summary', null, icon('plus'), '添加控件'),
             h('div', { className: 'look2-add' }, Object.entries(controlLabels).filter(([kind]) => clientTemplates || kind !== 'primitive').map(([kind, label]) => h('button', { key: kind, onClick: event => { event.currentTarget.closest('details')?.removeAttribute('open'); addControl(kind) } }, icon(kind === 'image' || kind === 'primitive' ? 'image' : 'container', 14), label)))),

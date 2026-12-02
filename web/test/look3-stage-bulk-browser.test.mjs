@@ -29,6 +29,10 @@ test('a big stage drops decorative wrappers per control but keeps every box sele
     delete node.text
     delete node.textbox
     delete node.imageId
+    if (index === 600) {
+      node.kind = 'textbox'
+      node.text = '树定位目标'
+    }
     for (const transform of Object.values(node.transformByPlatform)) {
       transform.offset = { x: (index % 40) * 34 - 680, y: Math.floor(index / 40) * 28 - 406 }
       transform.size = { x: 36, y: 36 }
@@ -123,21 +127,33 @@ test('a big stage drops decorative wrappers per control but keeps every box sele
   await browser.evaluate(`document.querySelector('button[title="适应画布"]').click()`)
   await browser.wait(`document.querySelectorAll('.look2-box').length >= ${BOXES}`, 20_000)
   await browser.evaluate(`(() => {
-    const boxes = [...document.querySelectorAll('.look2-box')]
-    // 取中间的控件：它的树行在列表中部，必须靠 sync 才进得了视窗。
-    boxes[Math.floor(boxes.length / 2)].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    document.querySelector('.look2-stage .look2-box.textbox').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     return true
   })()`)
   await browser.wait(`(() => {
     const row = document.querySelector('.look2-tree-row.sel')
     const list = document.querySelector('.look2-tree-list')
-    if (!row || !list) return false
+    if (!list || row?.querySelector('.tree-name')?.textContent !== '块600') return false
     const r = row.getBoundingClientRect(), l = list.getBoundingClientRect()
     return r.top >= l.top - 1 && r.bottom <= l.bottom + 1
   })()`, 10_000)
   const syncedRow = await browser.evaluate(`(document.querySelector('.look2-tree-row.sel')?.textContent || '').trim()`)
   t.diagnostic(`selected tree row: ${syncedRow}`)
   assert.ok(syncedRow.length > 0, '选中的控件行应出现在树的可视区内')
+  // 桌面和窄屏主题的行高不同；占位高度都要随实际行距变化。
+  for (const width of [1600, 800]) {
+    await browser.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false }, browser.sessionId)
+    await browser.wait(`(() => {
+      const list = document.querySelector('.look2-tree-list')
+      const rows = list?.querySelectorAll('.look2-tree-row')
+      if (rows?.length < 2 || !list?.clientHeight) return false
+      const pitch = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top
+      const selected = list.querySelector('.look2-tree-row.sel')
+      if (selected?.querySelector('.tree-name')?.textContent !== '块600') return false
+      const r = selected.getBoundingClientRect(), l = list.getBoundingClientRect()
+      return pitch > 0 && Math.abs(list.scrollHeight / pitch - ${BOXES}) < 5 && r.top >= l.top - 1 && r.bottom <= l.bottom + 1
+    })()`)
+  }
 })
 
 // 对照组：低于阈值的小工程仍然按原来的完整结构渲染（每个控件 4–5 个 div），
