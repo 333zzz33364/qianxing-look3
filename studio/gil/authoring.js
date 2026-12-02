@@ -75,6 +75,8 @@ function buildNode(entry, isRoot) {
   }
   const node = createNode(kind, extras)
   if (entry.type?.name) node.meta = { ...(node.meta ?? {}), gilType: entry.type.name }
+  // 自定义形状：{ assetId 内置图元 id, color 0xAARRGGBB }。舞台据此直接画矩形/圆/三角/星/环。
+  if (entry.shape) node.meta = { ...(node.meta ?? {}), gilShape: { assetId: entry.shape.assetId ?? null, color: entry.shape.color ?? null } }
   if (entry.type?.conf === 'builtin' && entry.type.builtinId != null) node.meta = { ...(node.meta ?? {}), gilBuiltinId: entry.type.builtinId }
   if (entry.components?.length) node.meta = { ...(node.meta ?? {}), gilComponents: entry.components.map((component) => component.component) }
   node.children = entry.nodes.map((child) => buildNode(child, false))

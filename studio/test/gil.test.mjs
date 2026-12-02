@@ -45,14 +45,20 @@ test('container: header, trailer and kind are validated before anything is decod
 test('ui: sections decode into a tree with parents, children, sizes and platform rects', () => {
   const gil = parseGil(buildGil())
   const ui = parseControlGroups(gil)
-  assert.equal(ui.count, 5)
+  assert.equal(ui.count, 6)
   assert.equal(ui.roots.length, 1)
   const root = ui.roots[0]
   assert.equal(root.name, '根')
-  assert.deepEqual(root.children, [101, 102, 103, 104])
-  assert.equal(root.nodes.length, 4)
-  assert.deepEqual(root.nodes.map((entry) => entry.name), ['图标', '说明', '摇杆位', '陌生控件'])
+  assert.deepEqual(root.children, [101, 102, 103, 104, 105])
+  assert.equal(root.nodes.length, 5)
+  assert.deepEqual(root.nodes.map((entry) => entry.name), ['图标', '说明', '摇杆位', '陌生控件', '形状'])
   assert.deepEqual(ui.orphanParents, [])
+
+  // 自定义形状：Details.84 = { 颜色 0xAARRGGBB, 内置图元 id }。
+  const shape = root.nodes[4]
+  assert.equal(shape.type.name, '自定义形状（网格 + 描边/顶点色）')
+  assert.deepEqual(shape.shape, { assetId: 100002, color: 0xa0969ca5 })
+  assert.equal(root.nodes[1].shape, null, '非形状控件不带 shape')
 
   // 根容器只给锚点、全屏拉伸：没有固定尺寸。
   assert.equal(root.size, null)
@@ -101,7 +107,7 @@ test('scripts: section 50 rows expose id, name, path, size and hash on demand', 
 test('describe: one call gives the opening screen, and the text report lists the tree', () => {
   const result = describeGil(parseGil(buildGil()), { includeScripts: true })
   assert.equal(result.summary.levelName, LEVEL_NAME)
-  assert.equal(result.ui.count, 5)
+  assert.equal(result.ui.count, 6)
   assert.equal(result.ui.roots, 1)
   assert.equal(result.ui.withTransform, 2)
   assert.equal(result.ui.withSize, 1)
@@ -110,7 +116,7 @@ test('describe: one call gives the opening screen, and the text report lists the
   assert.equal(result.sections.find((section) => section.tag === 9).name, '界面控件组')
   const text = formatGilReport(result)
   assert.match(text, /合成关卡/)
-  assert.match(text, /界面控件 5 个/)
+  assert.match(text, /界面控件 6 个/)
   assert.match(text, /图标 \[图片\] 120×64/)
   assert.match(text, /说明 \[文本框\] 「第一行 第二行」/)
   assert.match(text, /摇杆位 \[摇杆\] 内置/)
@@ -122,7 +128,7 @@ test('tree formatter honours the line limit', () => {
   const result = describeGil(parseGil(buildGil()))
   const text = formatControlTree({ tree: result.tree, count: result.ui.count }, { limit: 2 })
   assert.equal(text.split('\n').length, 3)
-  assert.match(text.split('\n')[2], /还有 3 条未展开/)
+  assert.match(text.split('\n')[2], /还有 4 条未展开/)
 })
 
 test('file entry point reads a real file from disk and reports the same numbers', async t => {
@@ -131,7 +137,7 @@ test('file entry point reads a real file from disk and reports the same numbers'
   const file = join(directory, 'synthetic.gil')
   await writeFile(file, buildGil())
   const result = readGilFile(file, { includeScripts: true })
-  assert.equal(result.ui.count, 5)
+  assert.equal(result.ui.count, 6)
   assert.equal(result.label, file)
   assert.equal(readGil(file).kindName, 'gil')
 })
@@ -228,7 +234,9 @@ test('authoring: the seed becomes an archive the editor can open read-only', () 
   assert.equal(root.children[0].kind, 'container')
   assert.equal(root.children[0].children.length, 1)
   assert.equal(root.children[0].children[0].kind, 'container')
-  assert.equal(root.children[0].children[0].children.map((node) => node.kind).join(','), 'image,textbox,container,container')
+  assert.equal(root.children[0].children[0].children.map((node) => node.kind).join(','), 'image,textbox,container,container,container')
+  // 形状控件带 meta.gilShape，舞台据此画图元而不是占位框。
+  assert.deepEqual(root.children[0].children[0].children[4].meta.gilShape, { assetId: 100002, color: 0xa0969ca5 })
   assert.equal(archive.assets.scripts.length, 1)
   assert.equal(archive.assets.scripts[0].path, 'main.lua')
   assert.match(archive.assets.scripts[0].source, /print\(\"合成\"\)/)
@@ -389,29 +397,45 @@ test('export: the level name is written only when the user changed it', () => {
   assert.equal(levelName(parseGil(renamed.buffer)), '改过的关卡名')
 })
 
-test('export: rotation and control count changes are refused, not silently dropped', () => {
-  // 旋转：字段是 RectTransform.508.3（度），读得出但写回还没接，所以「改过角度」只能拒绝。
+test('export: rotation Z is written back, including creating a platform that had no angle', () => {
   const { gil, studio } = previewStudio()
   const root = studio.get().root
-  // 源档自带的角度不算改动：预览会把 -30° 读进来，这里必须仍然可以正常导出（changed 0）。
+  // 源档自带的角度不算改动：预览会把 -30° 读进来，这里必须仍然 changed 0。
   const untouched = buildGilExport(gil, root)
   assert.equal(untouched.blocked, false, '源档自带的角度不该被当成改动')
   assert.equal(untouched.changed, 0)
   const rotated = nodeByGuid(root, 101)
   assert.equal(rotated.transformByPlatform.TOUCHSCREEN.rotation.z, -30, '预览应按源档角度摆正')
+  // 两条分支都走：触屏改已有角度，键盘源档没有 508，要新建这段消息。
   rotated.transformByPlatform.TOUCHSCREEN.rotation.z = 30
-  const blocked = buildGilExport(gil, root)
-  assert.equal(blocked.blocked, true)
-  assert.equal(blocked.buffer, null)
-  assert.deepEqual(blocked.unsupported.map((row) => row.guid), ['101'])
-  assert.deepEqual(blocked.unsupported[0].fields, ['触屏.旋转 Z'])
+  rotated.transformByPlatform.KEYBOARD.rotation.z = 45
+  const written = buildGilExport(gil, root)
+  assert.equal(written.blocked, false)
+  assert.equal(written.changed, 1)
+  const reopened = parseControlGroups(parseGil(written.buffer))
+  const entry = reopened.entries.find((row) => String(row.guid) === '101')
+  const rerts = new Map(entry.platforms.map((platform) => [platform.platform, platform.rect]))
+  assert.equal(rerts.get(1).rotation.z, 30)
+  assert.equal(rerts.get(0).rotation.z, 45)
+  // 别的控件一个字节都不该动。
+  const before = parseControlGroups(gil).entries.find((row) => String(row.guid) === '102')
+  const after = reopened.entries.find((row) => String(row.guid) === '102')
+  assert.deepEqual(after.platforms, before.platforms)
 
-  // 删掉一个控件：guid 集合对不上，同样拒绝。
-  const { gil: gil2, studio: studio2 } = previewStudio()
-  const root2 = studio2.get().root
-  const owner = nodeByGuid(root2, 100)
+  // X / Y 倾转段 9 里没有字段，仍然拒绝。
+  rotated.transformByPlatform.TOUCHSCREEN.rotation.x = 10
+  const refused = buildGilExport(gil, root)
+  assert.equal(refused.blocked, true)
+  assert.deepEqual(refused.unsupported[0].fields, ['触屏.旋转 X'])
+})
+
+test('export: control count changes are refused, not silently dropped', () => {
+  // 删掉一个控件：guid 集合对不上，拒绝。
+  const { gil, studio } = previewStudio()
+  const root = studio.get().root
+  const owner = nodeByGuid(root, 100)
   owner.children = owner.children.filter((node) => Number(node.guid) !== 103)
-  const removed = buildGilExport(gil2, root2)
+  const removed = buildGilExport(gil, root)
   assert.equal(removed.blocked, true)
   assert.deepEqual(removed.missing, ['103'])
 })

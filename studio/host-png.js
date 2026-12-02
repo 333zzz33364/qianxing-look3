@@ -5,6 +5,7 @@ import { applyMatrix, invertMatrix, multiplyMatrix } from './ui/layout.js'
 import { tintedImage } from './assets/raster.js'
 import { rasterizeSlices, resolveImageType } from './assets/image-stretch.js'
 import { imageAssetKey } from './assets/catalog.js'
+import { imagePrimitive } from './constants.js'
 import { drawPrimitiveShape } from './assets/primitives.js'
 import { rectClipPolygon, scrollBarGeometry } from './play/scroll-geometry.js'
 import { localFontStack } from './host/local-font.js'
@@ -479,6 +480,16 @@ function drawEditorItem(ctx, item, canvasHeight, assets) {
   applyItemTransform(ctx, box, canvasHeight)
   const x = -box.width / 2
   const y = -box.height / 2
+  // .gil 自定义形状：meta 上是 { assetId 内置图元 id, color 0xAARRGGBB }。走与图片图元同一套代理画法，
+  // 这样 host PNG（编辑器截图、agent 截图）和舞台 DOM 看到的是同一个形状，不会一边画图元一边画虚线框。
+  if (item.gilShape) {
+    const primitive = imagePrimitive(Number(item.gilShape.assetId), 'StaticReference')
+    if (primitive !== 'missing' && primitive !== 'sprite') {
+      drawPrimitive(ctx, { ...item, primitive, imageColor: item.gilShape.color ?? 0xffffffff }, box.width, box.height, assets)
+      ctx.restore()
+      return
+    }
+  }
   if (item.kind === 'image') {
     ctx.save()
     // Slice before parent/local scaling: borders are local UI units.

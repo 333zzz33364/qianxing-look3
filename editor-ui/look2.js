@@ -2398,6 +2398,40 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       return h('canvas', { ref, className: 'look2-rich-text', role: 'img', 'aria-label': layout.lines.join('\n'),
         style: { position: 'absolute', inset: 0, width: '100%', height: '100%' } })
     }
+    // 内置图元 id → 舞台矢量代理。口径与 play 渲染器的 100001–100006 代理一致。
+    function gilShapeStarPoints(kind) {
+      const round = (value) => Math.round(value * 1000) / 1000
+      const points = []
+      const spikes = kind === 100004 ? 4 : 5
+      for (let index = 0; index < spikes * 2; index += 1) {
+        const angle = (Math.PI / spikes) * index - Math.PI / 2
+        const radius = index % 2 === 0 ? 50 : (kind === 100004 ? 16 : 19.1)
+        points.push(`${round(50 + radius * Math.cos(angle))},${round(50 + radius * Math.sin(angle))}`)
+      }
+      return points.join(' ')
+    }
+
+    function gilShapeElement(shape) {
+      const argb = Number(shape?.color ?? 0xffffffff) >>> 0
+      const alpha = Math.round((((argb >>> 24) & 0xff) / 255) * 1000) / 1000
+      const fill = `rgba(${(argb >>> 16) & 0xff},${(argb >>> 8) & 0xff},${argb & 0xff},${alpha})`
+      const kind = Number(shape?.assetId)
+      const props = { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': true,
+        style: { position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', pointerEvents: 'none' } }
+      if (kind === 100001) return h('svg', props, h('rect', { x: 0, y: 0, width: 100, height: 100, fill }))
+      if (kind === 100002) return h('svg', props, h('ellipse', { cx: 50, cy: 50, rx: 50, ry: 50, fill }))
+      if (kind === 100003) return h('svg', props, h('polygon', { points: '50,0 100,100 0,100', fill }))
+      if (kind === 100004 || kind === 100005) return h('svg', props, h('polygon', { points: gilShapeStarPoints(kind), fill }))
+      if (kind === 100006) {
+        // 圆环：外径 48、内径 38.4（0.8），用 evenodd 的路径挖空中间。
+        return h('svg', props, h('path', {
+          d: 'M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96Zm0 9.6a38.4 38.4 0 1 1 0 76.8a38.4 38.4 0 1 1 0-76.8Z',
+          fill, fillRule: 'evenodd' }))
+      }
+      // 非内置图元（106057、100151…）没有代理画法，交给占位框。
+      return null
+    }
+
     function stageBoxContent(box, children = []) {
       if (box.kind === 'keyhint') {
         const source = snap.boxes?.find(item => item.id === box.id)
@@ -2427,10 +2461,17 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         const fontSize = Math.max(1, Number(box.fontSize || 12) * stageScale)
         return h('div', { className: 'look2-stage-text', style: { justifyContent: 'center', alignItems: 'center', color: '#fff', background: '#3268cf', border: '1px solid #70a0ff', borderRadius: `${Math.max(3, 6 * stageScale)}px`, fontSize: `${fontSize}px` } }, String(box.text || box.name || ''))
       }
-      // .gil 预览里映射不了的类型（自定义形状、容器变体、开关、摇杆…）统一落成容器，
+      // .gil 自定义形状：Details.84 = { 颜色 0xAARRGGBB, 内置图元 id }，直接画成对应图元。
+      // 100001 矩形 / 100002 圆 / 100003 等腰三角 / 100004 四角星 / 100005 五角星 / 100006 圆环（内外径 0.8）。
+      if (box.gilShape) {
+        const shape = gilShapeElement(box.gilShape)
+        if (shape) return shape
+      }
+      // .gil 预览里映射不了的类型（容器变体、开关、摇杆…）统一落成容器，
       // 以前在舞台上是空白框。带着原存档的类型名画一个虚线占位，至少看得出「这里有个什么控件」。
       if (box.gilType) {
-        const typeLabel = `${box.gilType}${box.gilBuiltinId != null ? ` #${box.gilBuiltinId}` : ''}`
+        const shapeId = box.gilShape?.assetId != null ? ` · 图元 ${box.gilShape.assetId}` : ''
+        const typeLabel = `${box.gilType}${box.gilBuiltinId != null ? ` #${box.gilBuiltinId}` : ''}${shapeId}`
         return h('span', { className: 'look2-box-placeholder', title: `${typeLabel} · ${box.name}` }, h('span', null, typeLabel))
       }
       return h('span', null, box.name)

@@ -31,7 +31,7 @@ test('gil-preview converts a .gil into a read-only archive and opens it', async 
 
   const converted = await call('gil-preview', { path: 'demo.gil' })
   assert.equal(converted.path, '预览/demo.gil预览.json')
-  assert.equal(converted.controls, 5)
+  assert.equal(converted.controls, 6)
   assert.equal(converted.levelName, '合成关卡')
   assert.ok(existsSync(join(directory, '预览', 'demo.gil预览.json')), '预览存档要真的落盘')
 
@@ -43,7 +43,7 @@ test('gil-preview converts a .gil into a read-only archive and opens it', async 
   assert.equal(container.kind, 'container')
   // 合成存档的段 9 根是「根」容器，控件挂在它下面。
   const names = container.children[0].children.map((node) => node.name)
-  assert.deepEqual(names, ['图标', '说明', '摇杆位', '陌生控件'])
+  assert.deepEqual(names, ['图标', '说明', '摇杆位', '陌生控件', '形状'])
 
   // 原 .gil 不被改写：再读一次仍是同一份字节。
   const again = await call('gil-preview', { path: 'demo.gil' })

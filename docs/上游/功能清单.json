@@ -3265,7 +3265,7 @@
  "projectStatus": "local-stage-complete-external-pending",
  "projectComplete": false,
  "checkpoint": "look3-workspace/整合/20261030-上游适配与落账/验证汇总-20261030.json",
- "note": "【未读】2026-10-30落账：3.1.1本地候选完成上游Look 14提交与UI编辑器5提交逐项核对；新增Harness 0.2.1适配（persona去除cwd变量、peer范围、0.2.1包冒烟组）并补editor-ui控件索引号段校验；完整回归832项0失败、三产品构建打包、dsh-tools 0.1.0-rc.6/0.2.0-rc.2/0.2.1-rc.2三组隔离安装冒烟通过。正式/外部验收仍pending，acceptedCommit保持null。 2026-11-30落账：本轮移植上游 Look 1 号仓库 5 个提交（轮廓/羽化/区域反转遮罩、动效平面层序、父子倾转与 Z 投影、Lua 图片类型与径向填充、页面逐帧驱动与单驱动者租约）＋#30 图片类型假 React 用例＋harness smoke 受保护路由登录；node 全仓 948 通过 0 失败，真实浏览器全套 83 通过 0 失败 6 跳过，四个 dsh-tools 版本包冒烟与 DSH 0.2.2-rc.1 宿主 smoke 通过；3.4.0 三包已重打。正式/外部验收仍 pending，acceptedCommit 保持 null。 2026-12-01 落账：3.6.0 打包与回归。fullRegression 1029 项（987 通过 / 42 跳过 / 0 失败）、浏览器 92 项（88 通过 / 4 跳过 / 0 失败）、四组包冒烟 20 项 PASS、三包 SHA256 已入 pack 字段。 2026-12-01 3.6.1：新增 MCP/DSH 工具 look3_gil_export（把工程改动写回 .gil 新档）与 npm 脚本 test:browser（自找浏览器、串行跑浏览器套件）；node 全仓 1030 项 988 通过 0 失败、浏览器 92 项 88 通过 4 跳过、四组包冒烟 20 项 PASS。 2026-12-01 3.6.2：舞台大工程精简结构（>800 控件时不铺背景板/描边，1,201 个控件的舞台节点从 6.02/控件降到 1.01/控件）＋ look3-canvas-browser 的 undo 轮询窗口放宽到 15 s；node 全仓 1032 项 990 通过 0 失败、浏览器 94 项 90 通过 4 跳过、四组包冒烟 20 项 PASS。 2026-12-01 3.6.3：舞台视口裁剪（放大 3 倍后 1,201 控件只剩 337 个在 DOM 里）＋ test-browser 改逐文件子进程（单文件超时 240 s，不再整套挂住）；node 全仓 1032 项 988 通过 44 跳过 0 失败、浏览器 90 通过 4 跳过 0 失败、三包 3.6.3。 2026-12-01 3.6.4：控件树虚拟滚动（1,201 行只渲染 26 行、滚动高度撑住、滚到底可见）；node 全仓 1032 项 988 通过 44 跳过 0 失败、浏览器 90 通过 4 跳过 0 失败（50 文件 467 s）、四组包冒烟 20 项 PASS、三包 3.6.4。 2026-12-01 3.6.5：控件树选中联动（舞台点选把树行滚进视窗）+ 修好「双击嵌套控件会选中最外层祖先」+ scripts/test.mjs 按目录段重试一次；node 全仓 1032 项 988 通过 44 跳过 0 失败、浏览器 90 通过 4 跳过 0 失败、三包 3.6.5。 2026-12-02 3.6.6：挖出 .gil 的旋转字段（RectTransform.508.3，float32 度）并接进只读预览（娃娃机 6,592 控件里 3,221 个带角度，之前全按 0° 摆）；写回判定改成「角度与源档不同才拒」；自定义形状参数定为 Details.84 = {颜色 RGBA, 内置图元 id}。node 全仓 1032 项 988 通过 0 失败、浏览器 50 文件 90 通过 4 跳过 0 失败、四组包冒烟 20 项 PASS。",
+ "note": "【未读】2026-10-30落账：3.1.1本地候选完成上游Look 14提交与UI编辑器5提交逐项核对；新增Harness 0.2.1适配（persona去除cwd变量、peer范围、0.2.1包冒烟组）并补editor-ui控件索引号段校验；完整回归832项0失败、三产品构建打包、dsh-tools 0.1.0-rc.6/0.2.0-rc.2/0.2.1-rc.2三组隔离安装冒烟通过。正式/外部验收仍pending，acceptedCommit保持null。 2026-11-30落账：本轮移植上游 Look 1 号仓库 5 个提交（轮廓/羽化/区域反转遮罩、动效平面层序、父子倾转与 Z 投影、Lua 图片类型与径向填充、页面逐帧驱动与单驱动者租约）＋#30 图片类型假 React 用例＋harness smoke 受保护路由登录；node 全仓 948 通过 0 失败，真实浏览器全套 83 通过 0 失败 6 跳过，四个 dsh-tools 版本包冒烟与 DSH 0.2.2-rc.1 宿主 smoke 通过；3.4.0 三包已重打。正式/外部验收仍 pending，acceptedCommit 保持 null。 2026-12-01 落账：3.6.0 打包与回归。fullRegression 1029 项（987 通过 / 42 跳过 / 0 失败）、浏览器 92 项（88 通过 / 4 跳过 / 0 失败）、四组包冒烟 20 项 PASS、三包 SHA256 已入 pack 字段。 2026-12-01 3.6.1：新增 MCP/DSH 工具 look3_gil_export（把工程改动写回 .gil 新档）与 npm 脚本 test:browser（自找浏览器、串行跑浏览器套件）；node 全仓 1030 项 988 通过 0 失败、浏览器 92 项 88 通过 4 跳过、四组包冒烟 20 项 PASS。 2026-12-01 3.6.2：舞台大工程精简结构（>800 控件时不铺背景板/描边，1,201 个控件的舞台节点从 6.02/控件降到 1.01/控件）＋ look3-canvas-browser 的 undo 轮询窗口放宽到 15 s；node 全仓 1032 项 990 通过 0 失败、浏览器 94 项 90 通过 4 跳过、四组包冒烟 20 项 PASS。 2026-12-01 3.6.3：舞台视口裁剪（放大 3 倍后 1,201 控件只剩 337 个在 DOM 里）＋ test-browser 改逐文件子进程（单文件超时 240 s，不再整套挂住）；node 全仓 1032 项 988 通过 44 跳过 0 失败、浏览器 90 通过 4 跳过 0 失败、三包 3.6.3。 2026-12-01 3.6.4：控件树虚拟滚动（1,201 行只渲染 26 行、滚动高度撑住、滚到底可见）；node 全仓 1032 项 988 通过 44 跳过 0 失败、浏览器 90 通过 4 跳过 0 失败（50 文件 467 s）、四组包冒烟 20 项 PASS、三包 3.6.4。 2026-12-01 3.6.5：控件树选中联动（舞台点选把树行滚进视窗）+ 修好「双击嵌套控件会选中最外层祖先」+ scripts/test.mjs 按目录段重试一次；node 全仓 1032 项 988 通过 44 跳过 0 失败、浏览器 90 通过 4 跳过 0 失败、三包 3.6.5。 2026-12-02 3.6.6：挖出 .gil 的旋转字段（RectTransform.508.3，float32 度）并接进只读预览（娃娃机 6,592 控件里 3,221 个带角度，之前全按 0° 摆）；写回判定改成「角度与源档不同才拒」；自定义形状参数定为 Details.84 = {颜色 RGBA, 内置图元 id}。node 全仓 1032 项 988 通过 0 失败、浏览器 50 文件 90 通过 4 跳过 0 失败、四组包冒烟 20 项 PASS。 2026-12-02 3.6.7：.gil 自定义形状按 Details.84 映射成内置图元代理（舞台 DOM + host PNG 同一套），旋转 Z 写回接通（含新建 508 段）；node 全仓 1034 项 990 通过 0 失败、浏览器 50 文件 90 通过 4 跳过 0 失败、四组包冒烟 20 项 PASS。",
  "progressReport": "look3-workspace/整合/20261130-浏览器与340/验证汇总-20261130.json",
  "currentLocalEvidence": {
   "fullRegression": {
@@ -3298,8 +3298,8 @@
     },
     {
      "scope": "studio",
-     "tests": 749,
-     "pass": 749,
+     "tests": 751,
+     "pass": 751,
      "fail": 0,
      "cancelled": 0,
      "skipped": 0
@@ -3330,8 +3330,8 @@
     }
    ],
    "totals": {
-    "tests": 1032,
-    "pass": 988,
+    "tests": 1034,
+    "pass": 990,
     "fail": 0,
     "cancelled": 0,
     "skipped": 44
@@ -3339,7 +3339,7 @@
    "skips": [
     "42 项 web 用例需要真实浏览器（QXQY_BROWSER）或未配置的上游编辑器 DOM / Electron 平台条件"
    ],
-   "log": "look3-workspace/整合/20261201-360回归/全仓回归-365.log",
+   "log": "look3-workspace/整合/20261202-旋转/全仓回归-367.log",
    "finalSource": true,
    "includesBuilds": [
     "web",
@@ -3358,7 +3358,7 @@
     "未配置 QXQY_ELECTRON 的 Desktop 用例",
     "未配置 QXQY_UPSTREAM_EDITOR_DOM 的两条上游编辑器用例"
    ],
-   "log": "look3-workspace/整合/20261202-旋转/浏览器套件.log",
+   "log": "look3-workspace/整合/20261202-旋转/浏览器套件-367.log",
    "covers": [
     "GPU/PNG 层级投影、遮罩与视口增量一致",
     "帧率切换、单帧步进与选择记忆",
@@ -3372,9 +3372,10 @@
     "舞台视口裁剪：放大 3 倍后 1,201 个控件只剩 337 个在 DOM 里，回到适应画布全部回来",
     "控件树虚拟滚动：1,201 行只渲染 26 行，滚动高度 30,380 px 仍撑住，滚到底能看到最后一个控件",
     "控件树选中联动：舞台点选的控件会被滚进树的可视区（虚拟滚动后必需）",
-    ".gil 预览按 RectTransform.508.3 的 Z 角度摆正（娃娃机 3,221/6,592 个控件带角度）"
+    ".gil 预览按 RectTransform.508.3 的 Z 角度摆正（娃娃机 3,221/6,592 个控件带角度）",
+    ".gil 自定义形状在舞台与 host PNG 都画成图元代理（100001–100006）"
    ],
-   "flakeNote": "50 个文件逐个跑：失败 0、超时 0、352 s。"
+   "flakeNote": "50 个文件逐个跑：失败 0、超时 0、417 s。"
   },
   "build": {
    "command": "node scripts/build.mjs",
@@ -3387,18 +3388,18 @@
    "artifacts": [
     {
      "product": "dsh-plugin",
-     "filename": "look3-dsh-plugin-3.6.6.tgz",
-     "sha256": "fee0a30d9dcd1454dabb99edc784cee0f834b3426492edc8cb532afb42cfaeb5"
+     "filename": "look3-dsh-plugin-3.6.7.tgz",
+     "sha256": "e0eb82d553e41b5d2cee85f7d55b85f21b7fdd0aae178bfaf4ac7fffd5667305"
     },
     {
      "product": "mcp",
-     "filename": "look3-mcp-3.6.6.tgz",
-     "sha256": "be683fc50d6408f788e10d85fb2e58e9805fd048697c0c88ca52d58be9370c75"
+     "filename": "look3-mcp-3.6.7.tgz",
+     "sha256": "3da4c5ede3f09c749cd9ff85120c42163fa1176ab0ed36e41113e4fd96552f69"
     },
     {
      "product": "web",
-     "filename": "look3-web-3.6.6.tgz",
-     "sha256": "68d7f72a578d2a33ccb5918695a771eb1c79cb6d6946b33f05395d999a9c1155"
+     "filename": "look3-web-3.6.7.tgz",
+     "sha256": "b24b3ecaf03227d8dc68e275ed8072fbdca14088fd03cedd657ed1ba7137e04e"
     }
    ]
   },
@@ -3418,7 +3419,7 @@
     "4.1.0"
    ],
    "result": "四组各 5 项 PASS（共 20 项）：工具注册/执行/输出、控制器+Worker+PNG+GIA+Skill+预设、工具管线与会话隔离、Web HTTP/静态资源、MCP+Web 跨进程保护",
-   "log": "look3-workspace/整合/20261201-360回归/包冒烟-3.6.4.log",
+   "log": "look3-workspace/整合/20261202-旋转/包冒烟-367.log",
    "note": "此轮同时修掉 smoke-dsh-tools / smoke-harness-probe 里把工具数写成 14 的断言（3.5.0 起实际注册 15 个，含 look3_gil_inspect）。"
   },
   "officialDshTemporaryHost": {

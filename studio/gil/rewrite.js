@@ -50,23 +50,33 @@ function patchTextBox(bytes, { text, fontSize }) {
   })
 }
 
-// 变换 13.12 多平台 = { 501 Platform{ 501 平台, 502 RectTransform{ 501 缩放, 502 锚点Min, 503 锚点Max, 504 偏移, 505 尺寸, 506 枢轴 } } }
+// 变换 13.12 多平台 = { 501 Platform{ 501 平台, 502 RectTransform{ 501 缩放, 502 锚点Min, 503 锚点Max, 504 偏移, 505 尺寸, 506 枢轴, 508 { 3 旋转度 } } } }
 // 只改「本来就写了」的字段：只有锚点的平台（撑满/拉伸）不去凭空补 size，那会改变布局语义。
-const RECT_FIELD_ORDER = [501, 502, 503, 504, 505, 506]
+const RECT_FIELD_ORDER = [501, 502, 503, 504, 505, 506, 508]
 
-function rectFieldFor(tag, rect) {
+function rectFieldFor(tag, rect, existingBytes = null) {
   if (tag === 501 && rect.scale) return encodeBytesField(501, vector3(rect.scale))
   if (tag === 502 && rect.anchorMin) return encodeBytesField(502, vector2(rect.anchorMin.x, rect.anchorMin.y))
   if (tag === 503 && rect.anchorMax) return encodeBytesField(503, vector2(rect.anchorMax.x, rect.anchorMax.y))
   if (tag === 504 && rect.offset) return encodeBytesField(504, vector2(rect.offset.x, rect.offset.y))
   if (tag === 505 && rect.size) return encodeBytesField(505, vector2(rect.size.x, rect.size.y))
   if (tag === 506 && rect.pivot) return encodeBytesField(506, vector2(rect.pivot.x, rect.pivot.y))
+  // 508 = { 3: float32 度 }：只换 Z，消息里别的字段（若有）原样留着；目标没有这段就新建。
+  if (tag === 508 && rect.rotation && rect.rotation.z != null) {
+    const angle = encodeField(3, 5, Number(rect.rotation.z) || 0)
+    if (!existingBytes) return encodeBytesField(508, angle)
+    const inner = parseFields(existingBytes)
+    if (inner.some((field) => field.tag === 3)) {
+      return encodeBytesField(508, rebuild(existingBytes, (field) => (field.tag === 3 ? angle : undefined)))
+    }
+    return encodeBytesField(508, Buffer.concat([existingBytes, angle]))
+  }
   return undefined
 }
 
 function patchRectFields(bytes, rect, { append = false } = {}) {
   const existing = new Set(parseFields(bytes).filter((field) => field.wire === 2).map((field) => field.tag))
-  const body = rebuild(bytes, (field) => (field.wire === 2 ? rectFieldFor(field.tag, rect) : undefined))
+  const body = rebuild(bytes, (field) => (field.wire === 2 ? rectFieldFor(field.tag, rect, field.value) : undefined))
   if (!append) return body
   // 明确按平台指定字段时（导出路径），原档没写的字段按 tag 顺序补在末尾；
   // protobuf 不要求字段有序，但打乱既有顺序会让 diff 难看，所以只追加缺失的。

@@ -1,8 +1,8 @@
 // 合成一份最小 .gil：只用本仓库的 wire 编码器拼，不依赖任何外部样本。
 //
 // 结构完全按 types/ui_control_group.proto 的字段号来，够覆盖读路径：
-//   根容器「根」→ 图片子控件「图标」（触屏平台固定尺寸）、文本框「说明」、
-//   一条内置 HUD（组件 3 → 摇杆）、一条没见过组件的控件（类型应为空）。
+//   根容器「根」→ 图片子控件「图标」（触屏平台固定尺寸、转 -30°）、文本框「说明」、
+//   一条内置 HUD（组件 3 → 摇杆）、一条没见过组件的控件（类型应为空）、一条自定义形状（组件 73 + Details.84）。
 
 import { encodeVarint, encodeBytesField, encodeStringField, encodeField } from '../gil/wire.js'
 
@@ -27,7 +27,7 @@ const platform = (index, transform) => Buffer.concat([
 ])
 
 // 一条 Data 行：501 组件编号、502 行 id、可选 oneof、可选 Details（13 变换 / 19 文本框）。
-const dataRow = (component, id, { name, builtinId, platforms, textbox, imageId } = {}) => {
+const dataRow = (component, id, { name, builtinId, platforms, textbox, imageId, shape } = {}) => {
   const parts = [encodeField(501, 0, component), encodeField(502, 0, id)]
   if (name !== undefined) parts.push(encodeBytesField(12, encodeStringField(501, name)))
   if (builtinId !== undefined) parts.push(encodeBytesField(13, encodeField(501, 0, builtinId)))
@@ -37,6 +37,13 @@ const dataRow = (component, id, { name, builtinId, platforms, textbox, imageId }
     details.push(encodeBytesField(13, encodeBytesField(12, list)))
   }
   if (imageId !== undefined) details.push(encodeBytesField(31, encodeField(2, 0, imageId)))
+  // 自定义形状：Details.84 = { 502 颜色 0xAARRGGBB, 503 内置图元 id }。
+  if (shape) {
+    const parts84 = []
+    if (shape.color !== undefined) parts84.push(encodeField(502, 0, shape.color >>> 0))
+    if (shape.assetId !== undefined) parts84.push(encodeField(503, 0, shape.assetId))
+    details.push(encodeBytesField(84, Buffer.concat(parts84)))
+  }
   if (textbox) {
     const fields = [encodeField(502, 0, textbox.fontSize ?? 18)]
     if (textbox.text !== undefined) fields.push(encodeBytesField(505, encodeStringField(501, textbox.text)))
@@ -127,7 +134,7 @@ export function buildGil() {
         dataRow(2, 1, { name: '根' }),
         dataRow(1, 2, { platforms: [{ index: 0, transform: rect() }, { index: 1, transform: rect({ anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5] }) }] }),
       ],
-      children: [101, 102, 103, 104],
+      children: [101, 102, 103, 104, 105],
     }),
     wrapper({
       guid: 101,
@@ -146,6 +153,13 @@ export function buildGil() {
     }),
     wrapper({ guid: 103, parent: 100, rows: [dataRow(2, 8, { name: '摇杆位' }), dataRow(3, 9, { builtinId: 5 })] }),
     wrapper({ guid: 104, parent: 100, rows: [dataRow(2, 10, { name: '陌生控件' }), dataRow(99, 11)] }),
+    // 自定义形状：组件 63/67/73/74 四件套（真实存档里形状控件都带全）+ 73 的 Details.84
+    // （颜色 0xA0969CA5、内置图元 100002 圆）。类型推断要求命中最长的 match，只给 73 会认不出来。
+    wrapper({ guid: 105, parent: 100, rows: [
+      dataRow(2, 12, { name: '形状' }),
+      dataRow(63, 13), dataRow(67, 14), dataRow(74, 15),
+      dataRow(73, 16, { shape: { color: 0xa0969ca5, assetId: 100002 } }),
+    ] }),
   ]
   const ui = Buffer.concat(wrappers.map((item) => encodeBytesField(502, item)))
   const scripts = encodeBytesField(

@@ -192,6 +192,7 @@ function readData(bytes) {
     transformKind: 'none',
     textbox: null,
     imageId: null,
+    shape: null,
   }
   const value = fields.find((field) => field.wire === 2 && field.tag !== 503) ?? null
   if (value) {
@@ -227,6 +228,14 @@ function readData(bytes) {
     // 图片素材编号：503 → 31 → .2（组件 21 的行才有）
     const imageBytes = takeBytes(detailFields, 31)?.value ?? null
     if (imageBytes) row.imageId = takeVarint(parseFields(imageBytes), 2)?.value ?? null
+    // 自定义形状（组件 63/67/73/74）：503 → 84 → { 502 颜色 0xAARRGGBB, 503 内置图元 id }，没有别的参数。
+    const shapeBytes = takeBytes(detailFields, 84)?.value ?? null
+    if (shapeBytes) {
+      const shapeFields = parseFields(shapeBytes)
+      const color = takeVarint(shapeFields, 502)?.value ?? null
+      const assetId = takeVarint(shapeFields, 503)?.value ?? null
+      if (color != null || assetId != null) row.shape = { assetId, color }
+    }
     const textboxBytes = takeBytes(detailFields, 19)?.value ?? null
     if (textboxBytes) row.textbox = readTextBox(textboxBytes)
   }
@@ -288,6 +297,7 @@ function readWrapper(bytes, index) {
     transformKind: transformRow?.transformKind ?? 'none',
     textbox: dataRows.find((row) => row.textbox)?.textbox ?? null,
     imageId: dataRows.find((row) => row.imageId != null)?.imageId ?? null,
+    shape: dataRows.find((row) => row.shape)?.shape ?? null,
     components,
   }
 }

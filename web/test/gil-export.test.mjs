@@ -60,7 +60,7 @@ test('gil-export writes editor changes back into a new .gil and refuses unsuppor
   assert.equal(written.headerValid, true)
   const entries = parseControlGroups(written).entries
   assert.equal(entries.find((entry) => entry.guid === 104).name, '编辑器改的名字')
-  assert.equal(entries.length, 5, '控件数量必须保持不变')
+  assert.equal(entries.length, 6, '控件数量必须保持不变')
 
   // 再导一次：文件名要避开已有文件。
   await call('patch', { op: { op: 'set', id: target.id, key: 'name', value: '再改一次', expectedRevision: loaded.snapshot.version + 1 } })
