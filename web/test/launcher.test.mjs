@@ -164,7 +164,7 @@ test('real Web health keeps the loaded backend hash after its entry is replaced 
   const directory = mkdtempSync(join(tmpdir(), 'look2-build-health-'))
   const entry = join(directory, 'server.mjs')
   let source = readFileSync(new URL('../server.js', import.meta.url), 'utf8')
-  for (const specifier of ['./lib/session.js', './lib/editor-sessions.js', '../studio/host/image-source.js']) {
+  for (const specifier of ['./lib/session.js', './lib/editor-sessions.js', './lib/listen-on-web-port.js', '../studio/host/image-source.js']) {
     source = source.replace(`'${specifier}'`, JSON.stringify(new URL(specifier, new URL('../server.js', import.meta.url)).href))
   }
   // A relocated source entry must resolve the same workspace-package imports.

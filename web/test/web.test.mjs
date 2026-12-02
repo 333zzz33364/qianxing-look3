@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Server } from 'node:http'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -21,20 +22,47 @@ async function json(url, options = {}) {
   return { response, body }
 }
 
-// Windows may allocate an ephemeral port that Fetch forbids. Retry that
-// allocation only; keep all application and other network failures visible.
-async function createFetchableServer(options) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const app = await createWebServer(options)
-    try {
-      await fetch(`${app.url}/health`)
-      return app
-    } catch (error) {
-      await app.close()
-      if (error.cause?.message !== 'bad port' || attempt === 4) throw error
-    }
+test('ephemeral Web ports are reallocated before publishing a URL that Fetch blocks', async t => {
+  const workspace = mkdtempSync(join(tmpdir(), 'qxqy-web-port-'))
+  t.after(() => rmSync(workspace, { recursive: true, force: true }))
+  const address = Server.prototype.address
+  const listen = t.mock.method(Server.prototype, 'listen')
+  const blockedPorts = [6000, 10080]
+  let rejected = 0
+  t.mock.method(Server.prototype, 'address', function () {
+    const bound = address.call(this)
+    if (bound && rejected < blockedPorts.length) return { ...bound, port: blockedPorts[rejected++] }
+    return bound
+  })
+  const app = await createWebServer({ workspace, port: 0 })
+  try {
+    const response = await fetch(`${app.url}/health`)
+    assert.equal((await response.json()).status, 'ok')
+    assert.equal(rejected, blockedPorts.length)
+    assert.ok(listen.mock.callCount() >= 3)
+    assert.equal(Number(new URL(app.url).port), address.call(app.server).port)
+    await assert.rejects(createWebServer({ workspace, port: address.call(app.server).port }), { code: 'EADDRINUSE' })
+  } finally {
+    await app.close()
   }
-}
+})
+
+test('repeated blocked ephemeral ports fail with the port number and release the listener', async t => {
+  const workspace = mkdtempSync(join(tmpdir(), 'qxqy-web-port-limit-'))
+  t.after(() => rmSync(workspace, { recursive: true, force: true }))
+  const address = Server.prototype.address
+  let listener
+  t.mock.method(Server.prototype, 'address', function () {
+    listener = this
+    const bound = address.call(this)
+    return bound && { ...bound, port: 10080 }
+  })
+  await assert.rejects(async () => {
+    const app = await createWebServer({ workspace, port: 0 })
+    await app.close()
+  }, /last blocked port: 10080/)
+  assert.equal(listener.listening, false)
+})
 
 async function eventually(check, timeoutMs = 3_000) {
   const started = Date.now()
@@ -51,7 +79,7 @@ test('web preview loads, renders, plays and follows an MCP-style file save', asy
   const savePath = join(saveDir, 'demo.save.json')
   mkdirSync(saveDir, { recursive: true })
   writeArchive(savePath, 'Web Preview A', workspace)
-  const app = await createFetchableServer({ workspace, port: 0, watchIntervalMs: 100 })
+  const app = await createWebServer({ workspace, port: 0, watchIntervalMs: 100 })
   try {
     const first = await json(`${app.url}/api/state`)
     assert.equal(first.response.status, 200)
@@ -105,7 +133,7 @@ test('web preview loads, renders, plays and follows an MCP-style file save', asy
 
 test('static preview and bundled Pixi play renderer are served', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'qxqy-web-static-'))
-  const app = await createFetchableServer({ workspace, port: 0, watchIntervalMs: 200 })
+  const app = await createWebServer({ workspace, port: 0, watchIntervalMs: 200 })
   try {
     const response = await fetch(app.url)
     const html = await response.text()

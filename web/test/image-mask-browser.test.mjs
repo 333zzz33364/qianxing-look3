@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { build } from 'esbuild'
 import { startTestBrowser } from './browser-helper.mjs'
+import { listenOnWebPort } from '../lib/listen-on-web-port.js'
 import { editorMaskProject, maskScenes, maskSamples, maskAlphas, contourSamples, contourAlphas, contourScene, disjointReverseMaskScene } from '../../studio/test/fixtures/image-mask.mjs'
 import { imageTiltFixture } from '../../studio/test/fixtures/image-tilt.mjs'
 import { renderScenePng, flattenScenePaint } from '../../studio/host-png.js'
@@ -52,12 +53,12 @@ renderer.ready.then(() => window.ready = true);
     res.setHeader('content-type', req.url === '/bundle.js' ? 'text/javascript' : 'text/html')
     res.end(req.url === '/bundle.js' ? bundle.outputFiles[0].text : '<!doctype html><canvas></canvas><script type="module" src="/bundle.js"></script>')
   })
-  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve))
+  const port = await listenOnWebPort(app, '127.0.0.1', 0)
   const directory = mkdtempSync(join(tmpdir(), 'qxqy-mask-'))
   let browser
   t.after(async () => { await browser?.close(); await new Promise(resolve => app.close(resolve)); rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) })
   browser = await startTestBrowser(directory)
-  await browser.navigate(`http://127.0.0.1:${app.address().port}`)
+  await browser.navigate(`http://127.0.0.1:${port}`)
   await browser.wait('window.ready')
   const check = async (scene, alpha, flat = false, samples = maskSamples, assets = {}) => {
     const gpu = await browser.evaluate(`window.sample(${JSON.stringify(flat ? flattenScenePaint(scene) : scene)},${flat},${JSON.stringify(samples)})`)

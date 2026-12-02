@@ -7,6 +7,7 @@ import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { WebSession } from './lib/session.js'
+import { listenOnWebPort } from './lib/listen-on-web-port.js'
 import { EditorSessions } from './lib/editor-sessions.js'
 import { createImageSource } from '../studio/host/image-source.js'
 import { resolveWorkspaceRoot } from 'qxqy-studio/host/workspace'
@@ -265,19 +266,15 @@ export async function createWebServer(options = {}) {
   })
 
   const port = Number.isFinite(Number(options.port)) ? Number(options.port) : 4260
+  let actualPort
   try {
-    await new Promise((resolveListen, reject) => {
-      server.once('error', reject)
-      server.listen(port, host, resolveListen)
-    })
+    actualPort = await listenOnWebPort(server, host, port)
   } catch (error) {
     unsubscribe()
     await session.dispose()
     await editors.dispose()
     throw error
   }
-  const address = server.address()
-  const actualPort = typeof address === 'object' && address ? address.port : port
   const url = `http://${host.includes(':') ? `[${host}]` : host}:${actualPort}`
 
   return {

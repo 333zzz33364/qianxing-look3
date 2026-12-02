@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { listenOnWebPort } from '../lib/listen-on-web-port.js'
 import { build } from 'esbuild'
 import { browserPlugins } from '../../scripts/build.mjs'
 import { apply } from '../../dsh-plugin/lib/index.js'
@@ -31,16 +32,15 @@ test('Desktop custom protocol supports fallback play under Electron window denia
     if (route) void route.handler(request, response)
     else { response.statusCode = 404; response.end('Not found') }
   })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const url = `http://127.0.0.1:${server.address().port}`
   let child
   t.after(async () => {
     if (child && child.exitCode === null && child.signalCode === null) { const exited = once(child, 'close'); child.kill(); await exited }
     dispose?.()
-    await new Promise(resolve => server.close(resolve))
+    if (server.listening) await new Promise(resolve => server.close(resolve))
     rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   })
+  const port = await listenOnWebPort(server, '127.0.0.1', 0)
+  const url = `http://127.0.0.1:${port}`
   const studio = createStudio()
   studio.patch({ op: 'addScript', path: 'input.lua', controlId: 'n1', source: 'function OnStart()\n script.object:AddKeyEventListener(Enum.KeyEventType.KeyboardCraftspersonKey1Down, function() print("desktop-key") end)\nend' })
   const imported = await (await fetch(url + '/look3-simulator/api/import', {
