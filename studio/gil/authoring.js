@@ -78,6 +78,8 @@ function buildNode(entry, isRoot) {
   }
   const node = createNode(kind, extras)
   if (entry.type?.name) node.meta = { ...(node.meta ?? {}), gilType: entry.type.name }
+  // 记录打开时的颜色，导出时可区分用户改白与旧预览的默认白色。
+  if (kind === 'image' && Object.hasOwn(entry, 'imageColor')) node.meta.gilImportedImageColor = node.imageColor
   // 自定义形状：{ assetId 内置图元 id, color 0xAARRGGBB }。舞台据此直接画矩形/圆/三角/星/环。
   if (entry.shape) node.meta = { ...(node.meta ?? {}), gilShape: { assetId: entry.shape.assetId ?? null, color: entry.shape.color ?? null } }
   if (entry.type?.conf === 'builtin' && entry.type.builtinId != null) node.meta = { ...(node.meta ?? {}), gilBuiltinId: entry.type.builtinId }

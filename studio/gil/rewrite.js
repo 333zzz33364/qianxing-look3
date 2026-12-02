@@ -125,6 +125,31 @@ function patchDataRow(bytes, edit) {
   })
 }
 
+// 替换路径上的一个字段，缺失时追加；旁边的未知字段保留原始字节。
+function setImageField(bytes, tag, wire, update) {
+  const fields = parseFields(bytes)
+  const matches = fields.filter(field => field.tag === tag)
+  if (matches.length > 1 || (matches.length && matches[0].wire !== wire)) {
+    throw new Error(`图片颜色路径上的字段 ${tag} 重复或类型异常`)
+  }
+  const previous = matches[0]
+  const replacement = encodeField(tag, wire, update(previous?.value))
+  if (!previous) return Buffer.concat([bytes, replacement])
+  return Buffer.concat(fields.map(field => field === previous ? replacement : field.raw))
+}
+
+function patchImageColor(wrapper, color) {
+  if (!Number.isInteger(color) || color < 0 || color > 0xffffffff) throw new Error('图片颜色必须是 32 位无符号 ARGB')
+  const fields = parseFields(wrapper)
+  const rows = fields.filter(field => field.tag === 505 && field.wire === 2 && takeVarint(parseFields(field.value), 501)?.value === 21)
+  if (rows.length !== 1) throw new Error('图片颜色写回需要唯一的图片组件（21）')
+  const row = rows[0]
+  const patched = setImageField(row.value, 503, 2, (details = Buffer.alloc(0)) =>
+    setImageField(details, 31, 2, (image = Buffer.alloc(0)) =>
+      setImageField(image, 4, 0, () => color)))
+  return Buffer.concat(fields.map(field => field === row ? encodeBytesField(505, patched) : field.raw))
+}
+
 export function patchControlSection(sectionBytes, edits) {
   const wanted = new Set(Object.keys(edits ?? {}))
   const touched = new Set()
@@ -134,9 +159,14 @@ export function patchControlSection(sectionBytes, edits) {
     const edit = guid == null ? null : (edits[guid] ?? edits[String(guid)])
     if (!edit) return undefined
     touched.add(String(guid))
-    const wrapper = rebuild(field.value, (inner) => (inner.tag === 505 && inner.wire === 2
-      ? encodeBytesField(505, patchDataRow(inner.value, edit))
-      : undefined))
+    let wrapper = field.value
+    const { imageColor, ...otherEdits } = edit
+    if (Object.keys(otherEdits).length) {
+      wrapper = rebuild(wrapper, (inner) => (inner.tag === 505 && inner.wire === 2
+        ? encodeBytesField(505, patchDataRow(inner.value, otherEdits))
+        : undefined))
+    }
+    if (imageColor != null) wrapper = patchImageColor(wrapper, imageColor)
     return encodeBytesField(502, wrapper)
   })
   const missing = [...wanted].filter((guid) => !touched.has(guid))

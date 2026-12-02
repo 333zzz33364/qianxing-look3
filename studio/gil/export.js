@@ -2,7 +2,7 @@
 //
 // 边界（实测出来的，不是拍脑袋）：别的段按 guid 引用控件，所以
 //   * 不增删控件（guid 集合必须一致）；
-//   * 能写：名字、文本框文案、字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放/绕 Z 的旋转）；
+//   * 能写：名字、图片颜色、文本框文案、字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放/绕 Z 的旋转）；
 //   * 不能写：X/Y 倾转（段 9 里没有这两轴）、动画/图片素材等未建模字段。
 
 import { PLATFORMS } from '../constants.js'
@@ -98,6 +98,14 @@ export function collectGilEdits(gil, projectRoot, { projectName } = {}) {
       if (differs && !looksLikePlaceholder) edit.text = String(node.text ?? '')
       if (entry.textbox.fontSize != null && node.fontSize != null && Number(node.fontSize) !== Number(entry.textbox.fontSize)) {
         edit.fontSize = Number(node.fontSize)
+      }
+    }
+    if (entry.type?.name === '图片' && node.kind === 'image' && node.imageColor != null) {
+      // 缺少导入基线的旧预览会把彩色图片显示为白色，直接比较原档会误写这些控件。
+      const imported = node.meta?.gilImportedImageColor ?? 0xffffffff
+      const edited = node.meta?.gilImageColorEdited === true || node.imageColor !== imported
+      if (edited && node.imageColor !== (entry.imageColor ?? 0xffffffff)) {
+        edit.imageColor = node.imageColor
       }
     }
     const geometry = geometryEdits(entry, node)

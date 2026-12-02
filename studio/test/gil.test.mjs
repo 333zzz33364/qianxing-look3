@@ -363,6 +363,64 @@ test('export: an untouched preview writes nothing back', () => {
   assert.equal(result.blocked, false)
 })
 
+test('export: an image tint edit changes only the color field, including absent fields and transparent zero', () => {
+  for (const [icon, color] of [
+    [{ imageId: 100002, imageColor: 0xffe8a737 }, 0xffffffff],
+    [{ imageId: 110033 }, 0],
+    [{ imageColor: 0 }, 0x80e8a737],
+    [{}, 0xff102030],
+  ]) {
+    const gil = parseGil(buildGil({ icon }))
+    const studio = createStudio(gilToSeed(describeGil(gil)))
+    const original = studio.get()
+    assert.equal(buildGilExport(gil, original.root).changed, 0)
+    const id = nodeByGuid(original.root, 101).id
+    studio.patch({ op: 'set', id, key: 'imageColor', value: '#' + color.toString(16).padStart(8, '0'), expectedRevision: original.version })
+    const result = buildGilExport(gil, studio.get().root)
+    assert.deepEqual(result.edits, { 101: { imageColor: color } })
+    assert.deepEqual(result.buffer, buildGil({ icon: { ...icon, imageColor: color } }))
+  }
+})
+
+test('export: legacy preview white is ignored while explicit color and movement export together', () => {
+  const gil = parseGil(buildGil({ icon: { imageId: 100002, imageColor: 0xffe8a737 } }))
+  const root = gilToArchive(describeGil(gil)).assets.server.root
+  const icon = nodeByGuid(root, 101)
+  delete icon.meta.gilImportedImageColor
+  icon.imageColor = 0xffffffff
+  assert.equal(buildGilExport(gil, root).changed, 0)
+  icon.transformByPlatform.TOUCHSCREEN.offset.x = 5
+  const readIcon = buffer => parseControlGroups(parseGil(buffer)).entries.find(row => row.guid === 101)
+  assert.equal(readIcon(buildGilExport(gil, root).buffer).imageColor, 0xffe8a737)
+  icon.imageColor = 0x8000ff00
+  const entry = readIcon(buildGilExport(gil, root).buffer)
+  assert.equal(entry.imageColor, 0x8000ff00)
+  assert.equal(entry.platforms.find(p => p.platform === 1).rect.offset.x, 5)
+})
+
+test('export: explicitly setting white in a legacy GIL preview survives saving and reopening the project', () => {
+  const gil = parseGil(buildGil({ icon: { imageId: 100002, imageColor: 0xffe8a737 } }))
+  for (const initial of [0xffffffff, 0xffe8a737]) {
+    const archive = gilToArchive(describeGil(gil))
+    const icon = nodeByGuid(archive.assets.server.root, 101)
+    delete icon.meta.gilImportedImageColor
+    icon.imageColor = initial
+    const studio = createStudio()
+    const open = (target, data) => target.importData('json', Buffer.from(JSON.stringify(data)).toString('base64'), '旧预览.json')
+    open(studio, archive)
+    const current = studio.get()
+    assert.equal(buildGilExport(gil, current.root).changed, 0)
+    studio.patch({ op: 'set', id: nodeByGuid(current.root, 101).id, key: 'imageColor', value: '#FFFFFFFF', expectedRevision: current.version })
+    studio.history({ action: 'undo', expectedRevision: studio.get().version })
+    assert.equal(buildGilExport(gil, studio.get().root).changed, 0)
+    studio.history({ action: 'redo', expectedRevision: studio.get().version })
+    const reopened = createStudio()
+    open(reopened, studio.archiveData())
+    const exported = buildGilExport(gil, reopened.get().root)
+    assert.deepEqual(exported.buffer, buildGil({ icon: { imageId: 100002, imageColor: 0xffffffff } }))
+  }
+})
+
 test('export: a renamed control is written back and nothing else changes', () => {
   const { gil, studio } = previewStudio()
   const node = nodeByGuid(studio.get().root, 104)

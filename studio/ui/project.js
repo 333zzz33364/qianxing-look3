@@ -497,6 +497,10 @@ function applyPatchMutating(project, op) {
       if (key === 'layer' && node.kind !== 'animation') throw new Error('layer is only available on UI animations')
       if (key === 'playSoundEffect' && !['animation', 'fullscreen'].includes(node.kind)) throw new Error('playSoundEffect requires an animation control')
       if (key.endsWith('Color')) value = parseColor(value)
+      if (key === 'imageColor' && node.kind === 'image' && node.meta?.gilType === '图片' && node.meta.gilImportedImageColor == null) {
+        // 旧 GIL 预览缺少原色基线。显式设置白色也要留下编辑记录，随工程保存和撤销。
+        node.meta.gilImageColorEdited = true
+      }
       if (NUMBER_FIELDS.has(key)) {
         value = finiteNumber(value, key)
         if (value < 0) throw new Error(`${key} must not be negative`)
