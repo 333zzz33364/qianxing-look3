@@ -1484,6 +1484,8 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       return null
     }
     const platformNode = findProjectNode(snap.root, snap.selectedId)
+    const gilImage = !clientTemplates && /\.gil$/i.test(snap.meta?.sourceFile || '') && platformNode?.kind === 'image'
+    const canPickGilImage = gilImage && platformNode.meta?.gilDirectImageId === true
     const platformTransform = platformNode?.transformByPlatform?.[inspectorPlatform] || null
     const primitiveNodeSelected = clientSiteNodes[snap.selectedId]?.type === 'primitive'
     const trackFieldOptions = TWEENABLE_FIELDS.filter(field => field.kinds.includes(row?.kind) && !(primitiveNodeSelected && ['imageColor', 'fillAmount'].includes(field.fieldKey)))
@@ -2772,10 +2774,37 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       key: option.id, type: 'button', className: inspectorPlatform === option.id ? 'selected' : '', title: option.label, 'aria-label': option.label,
       onClick: () => selectInspectorPlatform(option.id),
     }, icon(option.id === 'KEYBOARD' ? 'monitor' : option.id === 'TOUCHSCREEN' ? 'phone' : 'gamepad', 22), h('small', null, option.label))))
+    function openImageResources() {
+      if (canPickGilImage) setShowResources({ id: platformNode.id, guid: platformNode.guid, file: snap.meta.sourceFile })
+      else if (clientTemplates) setShowResources(true)
+    }
+    async function selectGilImage(imageId) {
+      if (!isKnownImageId(imageId)) throw new Error('请选择静态图库中的图片')
+      const { id, guid, file } = showResources
+      await transact('更换 GIL 图片', {
+        blockOnFailure: false,
+        guard: current => {
+          const node = findProjectNode(current.root, id)
+          if (current.asset?.type !== 'server-control-template' || current.meta?.sourceFile !== file || current.selectedId !== id ||
+              node?.guid !== guid || !node?.meta?.gilDirectImageId) throw new Error('图片控件已切换，请重新打开图库')
+        },
+        ops: [{ op: 'set', id, key: 'imageSource', value: 'StaticReference' }, { op: 'set', id, key: 'imageId', value: imageId }],
+      })
+      setShowResources(open => open === showResources ? false : open)
+    }
+    const gilImageTools = gilImage && inspectorTab === 'base' ? h('div', { className: 'look2-field' },
+      h('label', null, '图片素材'),
+      canPickGilImage ? h('button', { type: 'button', onClick: openImageResources, 'aria-label': '选择素材' },
+        platformNode.imageSource === 'StaticReference' && isKnownImageId(platformNode.imageId) && h('img', {
+          src: `/look2-assets/sprite/${platformNode.imageId}.png`, alt: `当前素材 ${platformNode.imageId}`, width: 32, height: 32,
+          style: { objectFit: 'contain', verticalAlign: 'middle' },
+        }), ' 选择素材')
+        : h('span', null, platformNode.meta?.gilDirectImageId === false
+          ? '原图没有可直接替换的静态图库编号，可能使用了变量或控件引用。' : '请重新打开原始 .gil，以识别图片引用类型。')) : null
     const imageInspectorTools = inspectorTab === 'base' && row?.kind === 'image' && !selectedIsPrimitive && clientTemplates ? h(React.Fragment, null,
       h('h3', null, '\u56fe\u7247\u7d20\u6750'),
       h('div', { className: 'look2-field' }, h('label', null, '\u56fe\u7247\u7d20\u6750'), h('button', { onClick: () => setShowResources(true) }, '\u9009\u62e9\u7d20\u6750')),
-    ) : null
+    ) : gilImageTools
     const selectedSharedImage = row?.kind === 'image' && !selectedIsPrimitive ? stageImageSource(previewBoxes.find(box => box.id === row.id) || {})?.sharedImage : null
     const imageRefreshButton = inspectorTab !== 'script' && selectedSharedImage ? h('button', { onClick: async () => {
       try {
@@ -2857,7 +2886,11 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       return h('span', { key: frame, className: `look2-ruler-mark${isMajor ? ' major' : ''}`, style: { left: `${seconds * pixelsPerSecond}px` } }, `${frame}f`)
     })
     function timeFromLane(event) { const rect = event.currentTarget.getBoundingClientRect(); return snapTime((event.clientX - rect.left) / pixelsPerSecond) }
-    const resourcePanel = showResources && clientTemplates ? h('div', { className: 'look2-modal-backdrop', onClick: () => setShowResources(false) },
+    const gilPickerOpen = canPickGilImage && showResources?.id === platformNode.id && showResources.file === snap.meta.sourceFile && showResources.guid === platformNode.guid
+    const resourcePanel = gilPickerOpen ? h(ResourcesPanel, {
+      state, catalogOnly: true, currentImageId: platformNode.imageId, onSelectImage: selectGilImage,
+      onClose: () => setShowResources(false), onError: setError, onFetchImage: fetchResourceImage,
+    }) : showResources === true && clientTemplates ? h('div', { className: 'look2-modal-backdrop', onClick: () => setShowResources(false) },
       h('div', { className: 'look2-modal', role: 'dialog', 'aria-label': '图片资源', onClick: event => event.stopPropagation() },
         h(ResourcesPanel, { state, getState: () => snapRef.current?.look2, onChange: (fn, label) => editState(fn, label), selectedId: snap.selectedId,
           onBind: bindResource, onSelectImage: selectNativeImage, onClose: () => setShowResources(false), onError: reason => setError(String(reason?.message || reason)), onMessage: setMessage,
@@ -3201,7 +3234,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         h('select', { className: 'tool-select', title: '导出文件', 'aria-label': '导出格式', defaultValue: '', onChange: event => { const [format, arg = ''] = event.target.value.split('|'); event.target.value = ''; if (format === 'gia-partial') void openPartialExport(); else if (format) void exportFile(format, arg) } }, h('option', { value: '', disabled: true }, '导出'), h('option', { value: 'gia-partial' }, '部分组合导出'), h('option', { value: 'site-json' }, '站点 JSON'), h('option', { value: 'json' }, '当前界面 Authoring JSON'), h('option', { value: 'gia' }, 'GIA'), h('option', { value: 'gia-combined' }, 'GIA 整合包（控件+脚本）'), h('option', { value: 'save-gia' }, '资产包 GIA（已改动项）'), h('option', { value: 'save' }, '完整存档'), h('option', { value: 'timeline-data' }, 'Timeline Data'), h('option', { value: 'timeline-lib' }, 'TweenTimelineLib 8.3'), h('option', { value: 'animation-lua' }, '播放脚本 Lua'), h('option', { value: 'primitive-data', disabled: !clientTemplates }, 'PrimitiveData'), h('option', { value: 'primitive-lib', disabled: !clientTemplates }, 'PrimitiveImageLib'), h('option', { value: 'primitive-svg', disabled: !clientTemplates }, '图元 SVG'), h('option', { value: 'primitive-css', disabled: !clientTemplates }, '图元 CSS'))),
       h('div', { className: 'tool-group', inert: interactionLocked },
         h('button', { title: '控件模板', disabled: !clientTemplates, onClick: () => setShowTemplates(true) }, '控件模板'),
-        h('button', { title: '图片资源', disabled: !clientTemplates, onClick: () => setShowResources(true) }, '图片资源')),
+        h('button', { title: '图片资源', disabled: !clientTemplates && !canPickGilImage, onClick: openImageResources }, '图片资源')),
       !error ? h('span', { className: 'look2-archive-status', title: message, role: 'status' }, message || '已载入 · 自动保存') : null,
       errorTrigger,
       psdImportName ? h('button', { title: `取消导入 ${psdImportName}`, onClick: () => { abortPsdImport(); setMessage('PSD 导入已取消；保留当前工程') } }, '取消 PSD 导入') : null,

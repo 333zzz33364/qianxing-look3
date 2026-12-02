@@ -6,6 +6,7 @@ import {
   validateFitData,
 } from '../studio/look2/primitives.js'
 import { createPrimitiveFitJob, normalizeFitOptions } from './look2-fitting.js'
+import { isKnownImageId } from '../studio/assets/catalog.js'
 
 const DEFAULT_FIT_OPTIONS = Object.freeze({ defaultsVersion: 1, count: 400, resolution: 512, workers: 16, shapes: ['ellipse', 'rectangle'], transparent: true })
 const ASSET_DB_NAME = 'look2-reference-assets-v1'
@@ -157,6 +158,8 @@ export function createResourcesPanel(React) {
     onMessage,
     onFetchImage,
     workerURL,
+    catalogOnly = false,
+    currentImageId,
   }) {
     const [activeId, setActiveId] = React.useState(selectedId || state?.primitiveResources?.[0]?.id || '')
     const [resourceSearch, setResourceSearch] = React.useState('')
@@ -334,6 +337,7 @@ export function createResourcesPanel(React) {
 
     const categories = Object.entries(catalog?.category || {}).map(([key, value]) => ({ id: String(value?.id ?? key), name: String(value?.name || value?.title || value?.label || value?.id || key), images: Array.isArray(value?.images) ? value.images.map(String) : [] }))
     let listed = catalogEntries(catalog)
+    if (catalogOnly) listed = listed.filter(item => isKnownImageId(item.id))
     if (catalogCategory) {
       const allowed = new Set(categories.find((item) => item.id === catalogCategory)?.images || [])
       listed = listed.filter((item) => allowed.has(String(item.id)))
@@ -634,24 +638,24 @@ export function createResourcesPanel(React) {
       h('button', { onClick: () => void importUrl() }, '导入网址并嵌入'))
 
     return h('div', { className: 'look2-modal-backdrop', onClick: close },
-      h('section', { className: 'look2-modal look2-resource-manager', role: 'dialog', 'aria-label': '图片与图元资源', onClick: (event) => event.stopPropagation() },
+      h('section', { className: 'look2-modal look2-resource-manager', role: 'dialog', 'aria-label': catalogOnly ? '静态图库' : '图片与图元资源', onClick: (event) => event.stopPropagation() },
         h('header', null,
-          h('strong', null, `图片与图元资源 ${resources.length}`),
+          h('strong', null, catalogOnly ? '静态图库' : `图片与图元资源 ${resources.length}`),
           h('span', { className: 'spacer' }),
-          h('button', { onClick: () => fileInput.current?.click() }, '导入本地图片'),
+          !catalogOnly && h('button', { onClick: () => fileInput.current?.click() }, '导入本地图片'),
           h('button', { onClick: close }, '关闭')),
         h('input', { hidden: true, ref: fileInput, type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', multiple: true, onChange: (event) => { void importLocalImages(event.target.files); event.target.value = '' } }),
         h('input', { hidden: true, ref: svgInput, type: 'file', accept: '.svg,image/svg+xml', onChange: (event) => { const file = event.target.files?.[0]; if (file) void importPrimitiveFile(file, 'svg').catch(reportError); event.target.value = '' } }),
         h('input', { hidden: true, ref: cssInput, type: 'file', accept: '.css,text/css', onChange: (event) => { const file = event.target.files?.[0]; if (file) void importPrimitiveFile(file, 'css').catch(reportError); event.target.value = '' } }),
-        h('div', { className: 'look2-resource-body' },
-          h('aside', { className: 'look2-resource-list' },
+        h('div', { className: 'look2-resource-body', style: catalogOnly ? { gridTemplateColumns: '1fr' } : undefined },
+          !catalogOnly && h('aside', { className: 'look2-resource-list' },
             h('button', { style: { width: '100%', margin: '6px 0' }, onClick: () => void showAllFits() }, '全部显示拟合'),
             h('button', { style: { width: '100%', margin: '0 0 6px' }, onClick: () => void showAllOriginals() }, '全部显示原图'),
             h('input', { type: 'search', 'aria-label': '搜索资源', placeholder: '搜索名称或 ID', value: resourceSearch, onChange: (event) => setResourceSearch(event.target.value) }),
             visibleResources.map((item) => h('button', { key: item.id, className: item.id === selectedResource?.id ? 'selected' : '', onClick: () => { setActiveId(item.id); setLocalError('') } },
               h('span', null, item.name || item.id), h('small', null, fitExists(item) ? `${item.fitData.elements.length} 个图元` : '未拟合'))),
             !visibleResources.length ? h('p', null, resources.length ? '没有匹配的图片' : '导入本地图片、网址或在线目录素材') : null),
-          h('main', { className: 'look2-resource-detail' }, selectedResource ? h(Fragment, null,
+          h('main', { className: 'look2-resource-detail' }, !catalogOnly && (selectedResource ? h(Fragment, null,
             h('div', { className: 'look2-resource-heading' },
               h('h3', null, selectedResource.name || '图片资源'),
               h('span', null, `绑定 ${referenceCount} 处 · ${selectedResource.catalogId ? `图库 ${selectedResource.catalogId}` : selectedResource.mimeType || '内嵌图片'}`)),
@@ -690,20 +694,21 @@ export function createResourcesPanel(React) {
             h('div', { className: 'look2-resource-actions' },
               h('button', { disabled: referenceCount === 0, onClick: () => void clearRefs(selectedResource.id).catch(reportError) }, '清除全部绑定'),
               h('button', { className: 'danger', onClick: () => void clearRefs(selectedResource.id, true).catch(reportError) }, '移除资源及绑定')),
-          ) : h(Fragment, null, h('p', null, '选择或导入一张图片资源'), urlImport),
+          ) : h(Fragment, null, h('p', null, '选择或导入一张图片资源'), urlImport)),
           h('div', { className: 'look2-online-catalog' },
             h('header', null, h('strong', null, '在线图片目录'), h('span', { className: 'spacer' }), h('small', null, catalogStatus)),
             h('div', { className: 'look2-resource-actions' },
               h('input', { type: 'search', 'aria-label': '搜索在线图片', placeholder: '搜索 ID 或名称', value: catalogSearch, onChange: (event) => { setCatalogSearch(event.target.value); setCatalogLimit(MAX_CATALOG_PAGE) } }),
               h('select', { value: catalogCategory, onChange: (event) => { setCatalogCategory(event.target.value); setCatalogLimit(MAX_CATALOG_PAGE) } }, [h('option', { key: '', value: '' }, '全部分类'), ...categories.map((item) => h('option', { key: item.id, value: item.id }, item.name))])),
             h('div', { className: 'look2-catalog-grid' }, visibleCatalog.map((item) => h('article', { className: 'look2-catalog-item', key: item.id },
-              h('button', { title: `${labelOf(item, item.id)} (${item.id})`, onClick: () => void selectCatalogImage(item) },
+              h('button', { title: `${labelOf(item, item.id)} (${item.id})`, 'aria-pressed': catalogOnly ? Number(item.id) === currentImageId : undefined, onClick: () => void selectCatalogImage(item) },
                 h('img', { src: catalogThumbs[item.id] || catalogSpritePath(item) || undefined, alt: '', loading: 'lazy', onError: async (event) => {
+                  const image = event.currentTarget
                   const cached = await dbGet('assets', `sprite:${item.id}`).catch(() => null)
-                  if (cached?.dataUrl) { setCatalogThumbs((old) => ({ ...old, [item.id]: cached.dataUrl })); event.currentTarget.src = cached.dataUrl }
-                  else event.currentTarget.hidden = true
+                  if (cached?.dataUrl && image.src !== cached.dataUrl) { setCatalogThumbs((old) => ({ ...old, [item.id]: cached.dataUrl })); image.src = cached.dataUrl }
+                  else image.hidden = true
                 } }), h('span', null, `${labelOf(item, item.id)} · ${item.id}`)),
-              h('button', { className: 'look2-catalog-add', onClick: () => void chooseCatalogAsset(item) }, '添加为图元原图')))),
+              !catalogOnly && h('button', { className: 'look2-catalog-add', onClick: () => void chooseCatalogAsset(item) }, '添加为图元原图')))),
             catalogLimit < listed.length ? h('button', { onClick: () => setCatalogLimit((value) => value + MAX_CATALOG_PAGE) }, `再显示 ${Math.min(MAX_CATALOG_PAGE, listed.length - catalogLimit)} 张`) : null,
           ),
           localError ? h('p', { className: 'look2-resource-error', role: 'alert' }, localError) : null,

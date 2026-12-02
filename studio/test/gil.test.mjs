@@ -210,6 +210,7 @@ test('authoring: the control tree converts into a look3 project seed with per-pl
   const icon = depth.find((node) => node.name === '图标')
   assert.equal(icon.kind, 'image')
   assert.equal(icon.imageId, 110033)
+  assert.equal(icon.meta.gilDirectImageId, true)
   assert.deepEqual(icon.transformByPlatform.TOUCHSCREEN.size, { x: 120, y: 64 })
   assert.deepEqual(icon.transformByPlatform.KEYBOARD.anchorMax, { x: 1, y: 1 })
   assert.equal(icon.guid, 101)
@@ -401,6 +402,7 @@ test('export: dynamic, missing and unrecognised image references are preserved o
   ]) {
     const gil = parseGil(buildGil({ icon }))
     const { root } = gilToSeed(describeGil(gil))
+    assert.equal(nodeByGuid(root, 101).meta.gilDirectImageId, false)
     assert.equal(buildGilExport(gil, root).changed, 0)
     nodeByGuid(root, 101).imageId = 100003
     const result = buildGilExport(gil, root)
