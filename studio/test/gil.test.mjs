@@ -223,6 +223,23 @@ test('authoring: the control tree converts into a look3 project seed with per-pl
   assert.equal(builtin.meta.gilBuiltinId, 5)
 })
 
+test('authoring: image tint survives GIL decoding, archive conversion and stage layout', () => {
+  for (const [icon, expectedColor] of [
+    [{ imageId: 100002, imageColor: 0xffe8a737 }, 0xffe8a737],
+    [{ imageId: 110033, imageColor: 0x80e8a737 }, 0x80e8a737],
+    [{ imageId: 100001, imageColor: 0 }, 0],
+    [{ imageColor: 0xff123456 }, 0xff123456],
+    [{ imageId: 110033 }, 0xffffffff],
+  ]) {
+    const result = describeGil(parseGil(buildGil({ icon })))
+    const entry = result.uiEntries.find((item) => item.guid === 101)
+    assert.equal(entry.imageColor, icon.imageColor ?? null)
+    const { root } = gilToArchive(result).assets.server
+    const { boxes } = layoutTree(root, 'pc-16-9', 'KEYBOARD')
+    assert.equal(Object.values(boxes).find((box) => box.name === '图标').imageColor, expectedColor)
+  }
+})
+
 test('authoring: the seed becomes an archive the editor can open read-only', () => {
   const result = describeGil(parseGil(buildFullGil()))
   const scripts = parseScripts(parseGil(buildFullGil()), { includeSource: true }).rows

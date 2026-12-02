@@ -192,6 +192,7 @@ function readData(bytes) {
     transformKind: 'none',
     textbox: null,
     imageId: null,
+    imageColor: null,
     shape: null,
   }
   const value = fields.find((field) => field.wire === 2 && field.tag !== 503) ?? null
@@ -225,9 +226,13 @@ function readData(bytes) {
           })
       }
     }
-    // 图片素材编号：503 → 31 → .2（组件 21 的行才有）
+    // 图片组件 Details.31：字段 2 是素材编号，字段 4 是 0xAARRGGBB。
     const imageBytes = takeBytes(detailFields, 31)?.value ?? null
-    if (imageBytes) row.imageId = takeVarint(parseFields(imageBytes), 2)?.value ?? null
+    if (imageBytes) {
+      const imageFields = parseFields(imageBytes)
+      row.imageId = takeVarint(imageFields, 2)?.value ?? null
+      row.imageColor = takeVarint(imageFields, 4)?.value ?? null
+    }
     // 自定义形状（组件 63/67/73/74）：503 → 84 → { 502 颜色 0xAARRGGBB, 503 内置图元 id }，没有别的参数。
     const shapeBytes = takeBytes(detailFields, 84)?.value ?? null
     if (shapeBytes) {
@@ -297,6 +302,7 @@ function readWrapper(bytes, index) {
     transformKind: transformRow?.transformKind ?? 'none',
     textbox: dataRows.find((row) => row.textbox)?.textbox ?? null,
     imageId: dataRows.find((row) => row.imageId != null)?.imageId ?? null,
+    imageColor: dataRows.find((row) => row.imageColor != null)?.imageColor ?? null,
     shape: dataRows.find((row) => row.shape)?.shape ?? null,
     components,
   }

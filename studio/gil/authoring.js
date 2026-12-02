@@ -66,7 +66,10 @@ function buildNode(entry, isRoot) {
     transformByPlatform: transformByPlatform(entry, isRoot),
     isRootContainer: isRoot,
   }
-  if (kind === 'image' && entry.imageId != null) extras.imageId = entry.imageId
+  if (kind === 'image') {
+    if (entry.imageId != null) extras.imageId = entry.imageId
+    if (entry.imageColor != null) extras.imageColor = entry.imageColor
+  }
   if (kind === 'textbox') {
     // .gil 的文本框不一定带文案；没有就显示控件名，否则预览里是一片空白框。
     const text = entry.textbox?.text ?? ''
