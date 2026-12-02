@@ -25,7 +25,10 @@ export function gilExportBaseName(sourcePath) {
 // blocked 时要告诉用户「为什么不能写」，说法只在这里维护一份。
 export function describeGilExportBlock(result) {
   const reason = []
-  if (result.unsupported?.length) reason.push(`${result.unsupported.length} 个控件改了旋转等暂不支持的字段`)
+  for (const item of (result.unsupported ?? []).slice(0, 12)) {
+    reason.push(`${item.name || '控件'}（GUID ${item.guid}）：${item.fields.join('、')}`)
+  }
+  if (result.unsupported?.length > 12) reason.push(`另有 ${result.unsupported.length - 12} 个控件含暂不支持的改动`)
   if (result.added?.length) reason.push(`新增了 ${result.added.length} 个控件`)
   if (result.missing?.length) reason.push(`删除了 ${result.missing.length} 个控件`)
   return reason

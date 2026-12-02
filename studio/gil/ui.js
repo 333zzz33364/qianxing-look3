@@ -13,6 +13,7 @@
 
 import { parseFields, readPackedVarints, takeBytes, takeVarint, decodeText } from './wire.js'
 import { sectionOf } from './container.js'
+import { isKnownImageId } from '../assets/catalog.js'
 
 export const PLATFORM_NAMES = ['键盘', '触屏', '手柄-主机', '手柄-移动端']
 
@@ -180,6 +181,17 @@ function readTextBox(bytes) {
   return { fontSize, text }
 }
 
+// 真实存档中，直接图库编号和控件引用、变量名使用不同的字段组合。
+export function isDirectStaticImage(fields) {
+  const ids = fields.filter(field => field.tag === 2)
+  if (ids.length !== 1 || ids[0].wire !== 0 || !isKnownImageId(ids[0].value)) return false
+  return fields.every(field => {
+    if (field.tag === 1) return field.wire === 0 && field.value === 0
+    if ([6, 7, 10].includes(field.tag)) return field.wire === 2 && field.value.length === 0
+    return true
+  })
+}
+
 function readData(bytes) {
   const fields = parseFields(bytes)
   const row = {
@@ -192,6 +204,7 @@ function readData(bytes) {
     transformKind: 'none',
     textbox: null,
     imageId: null,
+    directImageId: false,
     imageColor: null,
     shape: null,
   }
@@ -231,6 +244,7 @@ function readData(bytes) {
     if (imageBytes) {
       const imageFields = parseFields(imageBytes)
       row.imageId = takeVarint(imageFields, 2)?.value ?? null
+      row.directImageId = row.component === 21 && isDirectStaticImage(imageFields)
       row.imageColor = takeVarint(imageFields, 4)?.value ?? null
     }
     // 自定义形状（组件 63/67/73/74）：503 → 84 → { 502 颜色 0xAARRGGBB, 503 内置图元 id }，没有别的参数。
@@ -302,6 +316,7 @@ function readWrapper(bytes, index) {
     transformKind: transformRow?.transformKind ?? 'none',
     textbox: dataRows.find((row) => row.textbox)?.textbox ?? null,
     imageId: dataRows.find((row) => row.imageId != null)?.imageId ?? null,
+    directImageId: dataRows.some(row => row.directImageId),
     imageColor: dataRows.find((row) => row.imageColor != null)?.imageColor ?? null,
     shape: dataRows.find((row) => row.shape)?.shape ?? null,
     components,

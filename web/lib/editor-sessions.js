@@ -9,6 +9,7 @@ import { readRenderSettings, writeRenderSettings } from '../../studio/host/rende
 import { describeGil, parseScripts, parseGil, readGil } from 'qxqy-studio/gil'
 import { gilToArchive } from 'qxqy-studio/gil/archive'
 import { buildGilExport } from 'qxqy-studio/gil/export'
+import { describeGilExportBlock } from 'qxqy-studio/gil/export-file'
 
 const ACTIONS = new Set(['get', 'patch', 'look2', 'transaction', 'history', 'template', 'image-url', 'import', 'export', 'export-list', 'export-preview', 'archives', 'archive-manage', 'load-archive', 'delete-archive', 'reveal-archive', 'save', 'play', 'script-sync', 'script-sync-apply', 'image-refresh', 'render-settings', 'gil-preview', 'gil-export'])
 const stamp = path => createHash('sha256').update(readFileSync(path)).digest('hex')
@@ -72,7 +73,7 @@ export class EditorSessions {
         return { path: relative.replaceAll('\\', '/'), controls: parsed.ui.count, levelName: parsed.summary.levelName, source: String(body.path) }
       }
       if (action === 'gil-export') {
-        // 把编辑器里的改动写回源 .gil：只认名字/文案/字号/尺寸，另存新文件，绝不覆盖原档。
+        // 以源 .gil 为底稿，另存编辑后的文件。
         const state = row.controller.studio.get()
         const sourceFile = String(state.meta?.sourceFile || '')
         if (!/\.gil$/i.test(sourceFile)) throw new Error('当前工程不是从 .gil 预览打开的，没有可写回的源文件')
@@ -83,10 +84,7 @@ export class EditorSessions {
         const projectName = saveName && saveName !== DEFAULT_SAVE_NAME ? saveName : ''
         const result = buildGilExport(readGil(original), state.root, { projectName })
         if (result.blocked) {
-          const reason = []
-          if (result.unsupported.length) reason.push(`${result.unsupported.length} 个控件改了旋转等暂不支持的字段`)
-          if (result.added.length) reason.push(`新增了 ${result.added.length} 个控件`)
-          if (result.missing.length) reason.push(`删除了 ${result.missing.length} 个控件`)
+          const reason = describeGilExportBlock(result)
           return {
             ok: false, blocked: true, changed: result.changed, path: '', reason,
             unsupported: result.unsupported.slice(0, 12), added: result.added.slice(0, 12), missing: result.missing.slice(0, 12), stats: result.stats,

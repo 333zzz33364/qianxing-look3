@@ -363,6 +363,72 @@ test('export: an untouched preview writes nothing back', () => {
   assert.equal(result.blocked, false)
 })
 
+test('export: static image replacement preserves tint and all unrelated GIL bytes', () => {
+  const icon = { imageId: 100002, imageColor: 0x80e8a737 }
+  const gil = parseGil(buildGil({ icon }))
+  const studio = createStudio(gilToSeed(describeGil(gil)))
+  const id = nodeByGuid(studio.get().root, 101).id
+  for (const imageId of [100003, 100001, 110033]) {
+    studio.patch({ op: 'set', id, key: 'imageId', value: imageId, expectedRevision: studio.get().version })
+    const result = buildGilExport(gil, studio.get().root)
+    assert.deepEqual(result.edits, { 101: { imageId } })
+    assert.deepEqual(result.buffer, buildGil({ icon: { ...icon, imageId } }))
+  }
+  studio.patch({ op: 'set', id, key: 'imageColor', value: 0, expectedRevision: studio.get().version })
+  const both = buildGilExport(gil, studio.get().root)
+  assert.deepEqual(both.buffer, buildGil({ icon: { imageId: 110033, imageColor: 0 } }))
+})
+
+test('export: changing image source refuses the whole export, including when the image ID is unchanged', () => {
+  const gil = parseGil(buildGil())
+  const { root } = gilToArchive(describeGil(gil)).assets.server
+  const icon = nodeByGuid(root, 101)
+  icon.imageSource = 'Prefab'
+  icon.name = '换来源'
+  const result = buildGilExport(gil, root)
+  assert.equal(result.blocked, true)
+  assert.equal(result.buffer, null)
+  assert.equal(result.unsupported[0].guid, '101')
+  assert.match(result.unsupported[0].fields.join(' '), /Prefab/)
+})
+
+test('export: dynamic, missing and unrecognised image references are preserved or reported', () => {
+  for (const icon of [
+    {},
+    { imageId: 20001001 },
+    { imageId: 100002, imageFields: [encodeField(1, 0, 1), encodeStringField(7, '图标')] },
+    { imageId: 100002, imageFields: [encodeBytesField(6, encodeField(1, 0, 1))] },
+  ]) {
+    const gil = parseGil(buildGil({ icon }))
+    const { root } = gilToSeed(describeGil(gil))
+    assert.equal(buildGilExport(gil, root).changed, 0)
+    nodeByGuid(root, 101).imageId = 100003
+    const result = buildGilExport(gil, root)
+    assert.equal(result.blocked, true)
+    assert.equal(result.buffer, null)
+    assert.match(result.unsupported[0].fields.join(' '), /直接编号/)
+    assert.throws(() => patchControls(gil, { 101: { imageId: 100003 } }), /直接编号/)
+  }
+  const gil = parseGil(buildGil())
+  const { root } = gilToSeed(describeGil(gil))
+  nodeByGuid(root, 101).imageId = 20001001
+  assert.match(buildGilExport(gil, root).unsupported[0].fields.join(' '), /目标编号 20001001/)
+})
+
+test('export: legacy rectangle fallback stays untouched until explicitly assigned', () => {
+  const gil = parseGil(buildGil({ icon: { imageId: 100002 } }))
+  const archive = gilToArchive(describeGil(gil))
+  const icon = nodeByGuid(archive.assets.server.root, 101)
+  delete icon.meta.gilImportedImageId
+  icon.imageId = 100001
+  const studio = createStudio()
+  studio.importData('json', Buffer.from(JSON.stringify(archive)).toString('base64'), '旧预览.json')
+  const state = studio.get()
+  assert.equal(buildGilExport(gil, state.root).changed, 0)
+  studio.patch({ op: 'set', id: nodeByGuid(state.root, 101).id, key: 'imageId', value: 100001, expectedRevision: state.version })
+  assert.deepEqual(buildGilExport(gil, studio.get().root).buffer, buildGil({ icon: { imageId: 100001 } }))
+})
+
 test('export: an image tint edit changes only the color field, including absent fields and transparent zero', () => {
   for (const [icon, color] of [
     [{ imageId: 100002, imageColor: 0xffe8a737 }, 0xffffffff],

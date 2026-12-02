@@ -530,6 +530,10 @@ function applyPatchMutating(project, op) {
           }
         }
       }
+      if (key === 'imageId' && node.kind === 'image' && node.meta?.gilType === '图片' && node.meta.gilImportedImageId == null) {
+        // 旧预览和无编号图片都可能显示默认矩形，记录明确设置编号的操作。
+        node.meta.gilImageIdEdited = true
+      }
       if (node.kind === 'image' && (key === 'imageId' || key === 'imageSource') && node[key] !== value) {
         node.imageType = null
         node.giaRaw.imageSlotType = 0

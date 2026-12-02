@@ -67,8 +67,22 @@ test('gil-export writes editor changes back into a new .gil and refuses unsuppor
   const second = (await call('gil-export')).value
   assert.equal(second.path, '导出/demo-写回.2.gil')
 
+  const icon = nodeByGuid(loaded.snapshot.root, 101)
+  await call('patch', { op: { op: 'set', id: icon.id, key: 'imageId', value: 100003, expectedRevision: loaded.snapshot.version + 2 } })
+  const swapped = (await call('gil-export')).value
+  const readback = parseControlGroups(parseGil(readFileSync(join(directory, swapped.path)))).entries
+  assert.equal(readback.find(entry => entry.guid === 101).imageId, 100003)
+  assert.equal(readback.find(entry => entry.guid === 104).name, '再改一次')
+
+  await call('patch', { op: { op: 'set', id: icon.id, key: 'imageSource', value: 'Prefab', expectedRevision: loaded.snapshot.version + 3 } })
+  const refused = (await call('gil-export')).value
+  assert.equal(refused.blocked, true)
+  assert.equal(refused.path, '')
+  assert.ok(refused.reason.some(line => line.includes(icon.name) && line.includes('101') && line.includes('Prefab')))
+  assert.equal(existsSync(join(directory, '导出/demo-写回.4.gil')), false)
+
   // 新增控件属于「不支持」——直接拒绝，不写文件。
-  await call('patch', { op: { op: 'add', parentId: target.id, kind: 'container', name: '新加的容器', expectedRevision: loaded.snapshot.version + 2 } })
+  await call('patch', { op: { op: 'add', parentId: target.id, kind: 'container', name: '新加的容器', expectedRevision: loaded.snapshot.version + 4 } })
   const blocked = (await call('gil-export')).value
   assert.equal(blocked.ok, false)
   assert.equal(blocked.blocked, true)

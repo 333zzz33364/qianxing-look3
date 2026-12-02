@@ -11,6 +11,8 @@
 import { encodeBytesField, encodeField, parseFields, takeVarint } from './wire.js'
 import { sectionOf } from './container.js'
 import { encodeContainer, kindOf } from './write.js'
+import { isDirectStaticImage } from './ui.js'
+import { isKnownImageId } from '../assets/catalog.js'
 
 // 逐字段重拼：回调返回 Buffer 则替换，返回 undefined 保留原始字节。
 function rebuild(bytes, replace) {
@@ -130,7 +132,7 @@ function setImageField(bytes, tag, wire, update) {
   const fields = parseFields(bytes)
   const matches = fields.filter(field => field.tag === tag)
   if (matches.length > 1 || (matches.length && matches[0].wire !== wire)) {
-    throw new Error(`图片颜色路径上的字段 ${tag} 重复或类型异常`)
+    throw new Error(`图片组件的字段 ${tag} 重复或类型异常`)
   }
   const previous = matches[0]
   const replacement = encodeField(tag, wire, update(previous?.value))
@@ -138,15 +140,23 @@ function setImageField(bytes, tag, wire, update) {
   return Buffer.concat(fields.map(field => field === previous ? replacement : field.raw))
 }
 
-function patchImageColor(wrapper, color) {
-  if (!Number.isInteger(color) || color < 0 || color > 0xffffffff) throw new Error('图片颜色必须是 32 位无符号 ARGB')
+function patchImage(wrapper, imageId, color) {
+  if (imageId != null && (!Number.isInteger(imageId) || !isKnownImageId(imageId))) throw new Error(`目标编号 ${imageId} 不在静态图库中`)
+  if (color != null && (!Number.isInteger(color) || color < 0 || color > 0xffffffff)) throw new Error('图片颜色必须是 32 位无符号 ARGB')
   const fields = parseFields(wrapper)
   const rows = fields.filter(field => field.tag === 505 && field.wire === 2 && takeVarint(parseFields(field.value), 501)?.value === 21)
-  if (rows.length !== 1) throw new Error('图片颜色写回需要唯一的图片组件（21）')
+  if (rows.length !== 1) throw new Error('图片写回需要唯一的图片组件（21）')
   const row = rows[0]
   const patched = setImageField(row.value, 503, 2, (details = Buffer.alloc(0)) =>
-    setImageField(details, 31, 2, (image = Buffer.alloc(0)) =>
-      setImageField(image, 4, 0, () => color)))
+    setImageField(details, 31, 2, (image = Buffer.alloc(0)) => {
+      let next = image
+      if (imageId != null) {
+        if (!isDirectStaticImage(parseFields(image))) throw new Error('原图没有可确认的静态图库直接编号')
+        next = setImageField(next, 2, 0, () => imageId)
+      }
+      if (color != null) next = setImageField(next, 4, 0, () => color)
+      return next
+    }))
   return Buffer.concat(fields.map(field => field === row ? encodeBytesField(505, patched) : field.raw))
 }
 
@@ -160,13 +170,13 @@ export function patchControlSection(sectionBytes, edits) {
     if (!edit) return undefined
     touched.add(String(guid))
     let wrapper = field.value
-    const { imageColor, ...otherEdits } = edit
+    const { imageId, imageColor, ...otherEdits } = edit
     if (Object.keys(otherEdits).length) {
       wrapper = rebuild(wrapper, (inner) => (inner.tag === 505 && inner.wire === 2
         ? encodeBytesField(505, patchDataRow(inner.value, otherEdits))
         : undefined))
     }
-    if (imageColor != null) wrapper = patchImageColor(wrapper, imageColor)
+    if (imageId != null || imageColor != null) wrapper = patchImage(wrapper, imageId, imageColor)
     return encodeBytesField(502, wrapper)
   })
   const missing = [...wanted].filter((guid) => !touched.has(guid))

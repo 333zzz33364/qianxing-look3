@@ -27,7 +27,7 @@ const platform = (index, transform) => Buffer.concat([
 ])
 
 // 一条 Data 行：501 组件编号、502 行 id、可选 oneof、可选 Details（13 变换 / 19 文本框）。
-const dataRow = (component, id, { name, builtinId, platforms, textbox, imageId, imageColor, shape } = {}) => {
+const dataRow = (component, id, { name, builtinId, platforms, textbox, imageId, imageColor, imageFields = [], shape } = {}) => {
   const parts = [encodeField(501, 0, component), encodeField(502, 0, id)]
   if (name !== undefined) parts.push(encodeBytesField(12, encodeStringField(501, name)))
   if (builtinId !== undefined) parts.push(encodeBytesField(13, encodeField(501, 0, builtinId)))
@@ -36,11 +36,11 @@ const dataRow = (component, id, { name, builtinId, platforms, textbox, imageId, 
     const list = Buffer.concat(platforms.map((item) => encodeBytesField(501, platform(item.index, item.transform))))
     details.push(encodeBytesField(13, encodeBytesField(12, list)))
   }
-  if (imageId !== undefined || imageColor !== undefined) {
+  if (imageId !== undefined || imageColor !== undefined || imageFields.length) {
     const fields = []
     if (imageId !== undefined) fields.push(encodeField(2, 0, imageId))
     if (imageColor !== undefined) fields.push(encodeField(4, 0, imageColor))
-    details.push(encodeBytesField(31, Buffer.concat(fields)))
+    details.push(encodeBytesField(31, Buffer.concat([...fields, ...imageFields])))
   }
   // 自定义形状：Details.84 = { 502 颜色 0xAARRGGBB, 503 内置图元 id }。
   if (shape) {

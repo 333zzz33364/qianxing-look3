@@ -1389,7 +1389,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         setError(String(reason?.message || reason))
       } finally { setGilBusy(false) }
     }
-    // 把编辑器里的改动写回源 .gil：服务端只认名字/文案/字号/尺寸，另存到「导出/」下，不覆盖原档。
+    // 将支持的改动另存到「导出/」，保留源 .gil。
     async function exportGil() {
       if (gilExportBusy) return
       if (stopIfLocked()) return
@@ -3320,7 +3320,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         h('button', { disabled: gilBusy || !gilPath.trim(), title: '把 .gil 的界面控件组翻成只读存档打开，不写回原文件', onClick: () => void previewGil() }, gilBusy ? '转换中…' : '打开 .gil 预览'),
         h('button', {
           disabled: gilBusy || gilExportBusy || !/\.gil$/i.test(String(snap.meta?.sourceFile || '')),
-          title: snap.meta?.sourceFile ? `把名字/文案/字号/位置/尺寸写回 ${snap.meta.sourceFile}（另存到「导出/」，不覆盖原档；旋转暂不支持）` : '当前工程不是从 .gil 预览打开的',
+          title: snap.meta?.sourceFile ? `将关卡名、控件名、文案、字号、布局与 Z 轴旋转、图片颜色和静态图库换图写入新 .gil，保存到「导出/」。源文件：${snap.meta.sourceFile}` : '当前工程不是从 .gil 预览打开的',
           onClick: () => void exportGil(),
         }, gilExportBusy ? '写回中…' : '导出 .gil')),
       h('div', { className: 'look2-workspace-row look2-archive-row' },

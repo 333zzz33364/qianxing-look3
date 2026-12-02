@@ -2,10 +2,11 @@
 //
 // 边界（实测出来的，不是拍脑袋）：别的段按 guid 引用控件，所以
 //   * 不增删控件（guid 集合必须一致）；
-//   * 能写：名字、图片颜色、文本框文案、字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放/绕 Z 的旋转）；
-//   * 不能写：X/Y 倾转（段 9 里没有这两轴）、动画/图片素材等未建模字段。
+//   * 能写：名字、图片颜色和静态图库直接编号、文本框文案、字号、四平台 RectTransform（含绕 Z 的旋转）；
+//   * 不能写：X/Y 倾转、跨来源换图、动态图片引用及动画等未建模字段。
 
 import { PLATFORMS } from '../constants.js'
+import { isKnownImageId } from '../assets/catalog.js'
 import { levelName, parseGil } from './container.js'
 import { parseControlGroups } from './ui.js'
 import { patchControls } from './rewrite.js'
@@ -109,10 +110,26 @@ export function collectGilEdits(gil, projectRoot, { projectName } = {}) {
         edit.imageColor = node.imageColor
       }
     }
-    const geometry = geometryEdits(entry, node)
-    if (Object.keys(geometry.rects).length) edit.rects = geometry.rects
+    const { rects, unsupported: unsupportedFields } = geometryEdits(entry, node)
+    if (entry.type?.name === '图片' && node.kind === 'image') {
+      const source = node.imageSource ?? 'StaticReference'
+      const id = node.imageId
+      const edited = node.meta?.gilImageIdEdited === true || id !== (node.meta?.gilImportedImageId ?? 100001)
+      if (source !== 'StaticReference') {
+        unsupportedFields.push(`图片来源 ${source}（仅支持静态图库内换图）`)
+      } else if (id != null && edited && id !== entry.imageId) {
+        if (!entry.directImageId) {
+          unsupportedFields.push('原图没有可确认的静态图库直接编号')
+        } else if (!Number.isSafeInteger(id) || !isKnownImageId(id)) {
+          unsupportedFields.push(`目标编号 ${id} 不在静态图库中`)
+        } else {
+          edit.imageId = id
+        }
+      }
+    }
+    if (Object.keys(rects).length) edit.rects = rects
     if (Object.keys(edit).length) edits[guid] = edit
-    if (geometry.unsupported.length) unsupported.push({ guid, name: entry.name, fields: geometry.unsupported })
+    if (unsupportedFields.length) unsupported.push({ guid, name: entry.name, fields: unsupportedFields })
   }
   return {
     edits,
