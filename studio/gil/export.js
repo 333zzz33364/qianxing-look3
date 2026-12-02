@@ -68,7 +68,8 @@ export function collectGilEdits(gil, projectRoot, { projectName } = {}) {
   const base = parseControlGroups(gil)
   const current = indexProject(projectRoot)
   const baseGuids = base.entries.map((entry) => String(entry.guid)).filter((guid) => guid !== 'null')
-  const added = [...current.keys()].filter((guid) => !baseGuids.includes(guid))
+  const baseGuidSet = new Set(baseGuids)
+  const added = [...current.keys()].filter((guid) => !baseGuidSet.has(guid))
   const missing = baseGuids.filter((guid) => !current.has(guid))
   const edits = {}
   const unsupported = []
