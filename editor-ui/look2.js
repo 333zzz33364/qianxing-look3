@@ -543,6 +543,7 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const [treeScroll, setTreeScroll] = React.useState({ top: 0, height: 0 })
     // 渲染阶段算好「选中行在不在视窗内」，effect 只读 ref——这样不会在提前 return 的分支上踩 TDZ。
     const treeSyncRef = React.useRef({ index: -1, virtual: false })
+    const stagePreviewRef = React.useRef(null)
     const [collapsedTree, setCollapsedTree] = React.useState({})
     const [hiddenNodes, setHiddenNodes] = React.useState({})
     const [treeDragOver, setTreeDragOver] = React.useState('')
@@ -1484,8 +1485,20 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
     const activeTrackField = trackFieldOptions.some(field => field.fieldKey === trackField) ? trackField : trackFieldOptions[0]?.fieldKey || ''
     const allTracks = active.keyframeTracks || []
     const events = active.events || []
-    const previewRoot = projectPreviewTreeForPlatform(snap.animationPreviewRoot, snap.root, inspectorPlatform)
-    const previewBoxes = previewAnimation(previewRoot, active, playhead, snap.canvas)
+    // 本地滚动和缩放不会改变工程快照。切平台或收到新快照才重新投影，
+    // 移动播放头只重算当前帧的布局。
+    let preview = stagePreviewRef.current
+    if (preview?.snapshot !== snap || preview.platform !== inspectorPlatform) {
+      const root = projectPreviewTreeForPlatform(snap.animationPreviewRoot, snap.root, inspectorPlatform)
+      preview = { snapshot: snap, platform: inspectorPlatform, root }
+      stagePreviewRef.current = preview
+    }
+    if (preview.time !== playhead || preview.animation !== active) {
+      preview.boxes = previewAnimation(preview.root, active, playhead, snap.canvas)
+      preview.animation = active
+      preview.time = playhead
+    }
+    const previewBoxes = preview.boxes
     const selectedTrack = allTracks.find(item => item.id === selectedKey?.trackId)
     const key = selectedTrack?.keyframes?.find(item => item.id === selectedKey?.keyId)
     const selectedEvent = events.find(event => event.id === selectedEventId)

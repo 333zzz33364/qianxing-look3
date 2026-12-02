@@ -83,10 +83,20 @@ test('author preview projects each platform slot over an unchanged five-preset v
   const view = editor(studio)
   try {
     const runtimeRootBefore = structuredClone(studio.get().animationPreviewRoot)
+    const displayedBoxes = () => view.find(node => Array.isArray(node.props.boxes) && node.props.canvasWidth != null)[0].props.boxes
+    const initialBoxes = displayedBoxes()
+    view.render()
+    assert.strictEqual(displayedBoxes(), initialBoxes, 'local renders reuse the stage layout')
+    view.find(node => node.props.className === 'timeline-seek')[0].props.onChange({ target: { value: 1 } })
+    view.render()
+    const seekBoxes = displayedBoxes()
+    assert.notStrictEqual(seekBoxes, initialBoxes, 'seeking must sample a new frame')
+    assert.strictEqual(seekBoxes[0].base, initialBoxes[0].base, 'seeking reuses the platform projection')
     const initialStageWidth = view.find(node => node.props.className === 'look2-stage')[0].props.style.width
     const touchButton = view.find(node => node.type === 'button' && node.props['aria-label'] === '触屏')[0]
     touchButton.props.onClick()
     view.render()
+    assert.notStrictEqual(displayedBoxes()[0].base, seekBoxes[0].base, 'platform changes rebuild the projection')
     assert.ok(view.find(node => node.props.className === 'look2-gizmo')[0], 'touch layout edits use the selected platform even on a PC-sized viewport')
     assert.equal(studio.get().canvasId, 'pc-16-9', 'platform selection does not change the viewport preset')
 
@@ -108,7 +118,9 @@ test('author preview projects each platform slot over an unchanged five-preset v
 
     const titleBox = view.find(node => node.props.key === 'n2' && /look2-box/.test(node.props.className || ''))[0]
     titleBox.props.onPointerDown({ button: 0, stopPropagation() {} })
+    const oldBoxes = displayedBoxes()
     await view.flush()
+    assert.notStrictEqual(displayedBoxes(), oldBoxes, 'accepting a new project snapshot refreshes the stage')
     assert.equal(studio.get().selectedId, 'n2', 'a hit on the controller-slot preview selects that slot’s visible control')
     assert.deepEqual(studio.archiveData().assets.client.root, before.assets.client.root, 'controller preview selection does not write transforms')
   } finally {
