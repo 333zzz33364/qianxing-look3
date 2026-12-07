@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, access } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { SimulatorController, apply as applyDshPlugin } from 'look3-dsh-plugin'
-import { apply as registerSkill } from 'look3-dsh-plugin/skill'
+import { SimulatorController, apply as applyDshPlugin } from 'dsh-plugin-beyond-simulator'
+import { apply as registerSkill } from 'dsh-plugin-beyond-simulator/skill'
 
 const require = createRequire(import.meta.url)
-const packageRoot = dirname(require.resolve('look3-dsh-plugin/package.json'))
+const packageRoot = dirname(require.resolve('dsh-plugin-beyond-simulator/package.json'))
 const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
 const patch = await readFile(join(packageRoot, manifest.dsh.bundle.patch), 'utf8')
 for (const [, name] of patch.matchAll(/^      name:\s+(\S+)/gm)) {
@@ -15,8 +15,8 @@ for (const [, name] of patch.matchAll(/^      name:\s+(\S+)/gm)) {
   assert.equal(typeof (await import(name)).apply, 'function', `Bundle entry ${name}`)
 }
 assert.match(patch, /id: look3-wonderland-lua-builder/)
-assert.equal(typeof (await import('look3-dsh-plugin/preset')).apply, 'function')
-const client = await readFile(require.resolve('look3-dsh-plugin/client'), 'utf8')
+assert.equal(typeof (await import('dsh-plugin-beyond-simulator/preset')).apply, 'function')
+const client = await readFile(require.resolve('dsh-plugin-beyond-simulator/client'), 'utf8')
 let clientModule
 new Function('window', client)({ __ModuleLoader__: { load(value) { clientModule = value } } })
 assert.equal(clientModule.id, manifest.name)

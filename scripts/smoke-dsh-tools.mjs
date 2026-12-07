@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolRuntime } from '@deepseek-ai/dsh-tools'
-import * as plugin from 'look3-dsh-plugin'
+import * as plugin from 'dsh-plugin-beyond-simulator'
 
 export async function smokeDshTools(workspace) {
   const ctx = new Context()

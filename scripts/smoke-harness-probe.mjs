@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { evaluatePluginCompatibility } from '@deepseek-ai/dsh-app-boot'
-import * as simulator from 'look3-dsh-plugin'
+import * as simulator from 'dsh-plugin-beyond-simulator'
 
 export const inject = ['webServer', 'tools', 'agentPresets', 'skills', 'sessions', 'agents', 'systemPrompt']
 export function apply(ctx, config) {
@@ -31,7 +31,7 @@ export function apply(ctx, config) {
     }
     try {
       const require = createRequire(import.meta.url)
-      const manifest = JSON.parse(await readFile(require.resolve('look3-dsh-plugin/package.json'), 'utf8'))
+      const manifest = JSON.parse(await readFile(require.resolve('dsh-plugin-beyond-simulator/package.json'), 'utf8'))
       for (const version of ['0.1.0-rc.6', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.1-rc.1', '0.2.1-rc.2']) {
         assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, version)
       }

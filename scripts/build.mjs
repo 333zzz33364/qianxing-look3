@@ -42,7 +42,7 @@ export async function buildProduct(product) {
     // keeps its original sibling skills/ URL.
     const presetSkillUrl = "process.getBuiltinModule('node:url').fileURLToPath(new URL('skills/', baseUrl))"
     if (!presetRows.includes(presetSkillUrl)) throw new Error('Agent preset Skill URL changed; update the bundle resource rebasing')
-    const bundledSkillDir = "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('look3-dsh-plugin/package.json')), 'dsh-plugin/presets/look3-wonderland-lua-builder/skills')"
+    const bundledSkillDir = "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-plugin-beyond-simulator/package.json')), 'dsh-plugin/presets/look3-wonderland-lua-builder/skills')"
     const bundledPresetRows = presetRows.replaceAll(presetSkillUrl, bundledSkillDir)
     const display = key => {
       const value = presetMeta.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'))?.[1]
@@ -55,11 +55,11 @@ export async function buildProduct(product) {
     const patch = [
       '- insert:',
       '    - id: qxqy-simulator',
-      '      name: look3-dsh-plugin',
+      '      name: dsh-plugin-beyond-simulator',
       '    - id: qxqy-simulator-skill',
-      '      name: look3-dsh-plugin/skill',
+      '      name: dsh-plugin-beyond-simulator/skill',
       '    - id: qxqy-simulator-preset-legacy',
-      '      name: look3-dsh-plugin/preset',
+      '      name: dsh-plugin-beyond-simulator/preset',
       '    - id: qxqy-simulator-preset',
       "      name: '@deepseek-ai/dsh-agent-preset'",
       `      disabled: !!js ${JSON.stringify(modernPresetUnavailable)}`,

@@ -5,17 +5,17 @@ import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
-import { createWebServer } from 'look3-web'
-import { SimulatorController, apply as applyDshPlugin } from 'look3-dsh-plugin'
-import { apply as registerSkill } from 'look3-dsh-plugin/skill'
+import { createWebServer } from 'beyond-simulator-web'
+import { SimulatorController, apply as applyDshPlugin } from 'dsh-plugin-beyond-simulator'
+import { apply as registerSkill } from 'dsh-plugin-beyond-simulator/skill'
 import { smokeDshTools } from './smoke-dsh-tools.mjs'
 
 const require = createRequire(import.meta.url)
 let clientModule
-new Function('window', await readFile(require.resolve('look3-dsh-plugin/client'), 'utf8'))({
+new Function('window', await readFile(require.resolve('dsh-plugin-beyond-simulator/client'), 'utf8'))({
   __ModuleLoader__: { load(value) { clientModule = value } },
 })
-assert.equal(clientModule.id, 'look3-dsh-plugin')
+assert.equal(clientModule.id, 'dsh-plugin-beyond-simulator')
 const clientExports = clientModule.factory(name => {
   assert.equal(name, 'react')
   return { createElement() {}, useState() {}, useEffect() {}, useRef() {},
@@ -29,7 +29,7 @@ for (const name of ['qxqy-studio', 'qxqy-lua-runtime', 'qxqy-server']) {
   assert.throws(() => require.resolve(name), { code: 'MODULE_NOT_FOUND' })
 }
 const manifests = new Map()
-for (const name of ['look3-dsh-plugin', 'look3-mcp', 'look3-web']) {
+for (const name of ['dsh-plugin-beyond-simulator', 'beyond-simulator-mcp', 'beyond-simulator-web']) {
   const manifest = JSON.parse(await readFile(join(process.cwd(), 'node_modules', name, 'package.json'), 'utf8'))
   manifests.set(name, manifest)
   assert.equal(manifest.devDependencies, undefined)
@@ -83,7 +83,7 @@ try {
   registerSkill({ skills: { register(value) { skill = value } } })
   assert.equal(skill.name, 'qxqy-simulator')
   assert.ok(skill.content.length > 1000)
-  assert.ok((await readdir(join(process.cwd(), 'node_modules/look3-dsh-plugin/dsh-plugin/presets/look3-wonderland-lua-builder'))).includes('preset.yml'))
+  assert.ok((await readdir(join(process.cwd(), 'node_modules/dsh-plugin-beyond-simulator/dsh-plugin/presets/look3-wonderland-lua-builder'))).includes('preset.yml'))
 } finally { await controller.dispose() }
 console.log('PASS installed DSH: controller, Worker, PNG, GIA, Skill and preset assets')
 await smokeDshTools(workspace)
@@ -128,7 +128,7 @@ console.log('PASS installed Web: HTTP, editor save, static resources, PNG, Worke
 // Exercise the installed Web bundle and installed MCP executable together.
 // Starting on a different file makes accidental process-local "opens" visible.
 const previewApp = await createWebServer({ workspace, port: 0, initialPath: 'editor.save.json', password: '' })
-const child = spawn(process.execPath, [require.resolve('look3-mcp'), '--workspace', workspace, '--web-url', previewApp.url], {
+const child = spawn(process.execPath, [require.resolve('beyond-simulator-mcp'), '--workspace', workspace, '--web-url', previewApp.url], {
   env: { ...process.env, QXQY_WEB_PASSWORD: '' },
   stdio: ['pipe', 'pipe', 'pipe'],
   windowsHide: true,
@@ -179,16 +179,16 @@ async function callTool(name, args = {}) {
 }
 try {
   const init = await request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'package-smoke', version: '1' } })
-  assert.equal(init.result.serverInfo.name, 'look3-mcp')
-  assert.equal(init.result.serverInfo.version, manifests.get('look3-mcp').version)
+  assert.equal(init.result.serverInfo.name, 'beyond-simulator-mcp')
+  assert.equal(init.result.serverInfo.version, manifests.get('beyond-simulator-mcp').version)
   const tools = await request('tools/list', {})
   for (const name of ['qxqy_project_save', 'qxqy_preview_status', 'qxqy_preview_open']) {
     assert.ok(tools.result.tools.some(tool => tool.name === name), name)
   }
   const initialPreview = await callTool('qxqy_preview_status')
   assert.equal(initialPreview.status, 'connected')
-  assert.equal(initialPreview.service, 'look3-web')
-  assert.equal(initialPreview.version, manifests.get('look3-web').version)
+  assert.equal(initialPreview.service, 'beyond-simulator-web')
+  assert.equal(initialPreview.version, manifests.get('beyond-simulator-web').version)
   assert.equal(initialPreview.activePath, 'editor.save.json')
 
   const { handle } = await callTool('qxqy_project_open', { path: 'demo.save.json' })
@@ -209,7 +209,7 @@ try {
   assert.equal(openedPreview.status, 'opened')
   assert.equal(openedPreview.activePath, saved.path)
   assert.equal(openedPreview.name, 'Installed MCP update')
-  assert.equal(openedPreview.version, manifests.get('look3-web').version)
+  assert.equal(openedPreview.version, manifests.get('beyond-simulator-web').version)
   const webResponse = await fetch(`${previewApp.url}/api/preview`, { signal: AbortSignal.timeout(5_000) })
   assert.equal(webResponse.status, 200)
   const webPreview = (await webResponse.json()).value

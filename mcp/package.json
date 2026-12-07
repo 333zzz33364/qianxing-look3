@@ -1,11 +1,11 @@
 {
-  "name": "look3-mcp",
+  "name": "beyond-simulator-mcp",
   "version": "3.6.7",
   "description": "MCP stdio server for the Qianxing UI simulator",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "look3-mcp": "dist/index.js"
+    "beyond-simulator-mcp": "dist/index.js"
   },
   "files": [
     "dist",

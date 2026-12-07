@@ -1,11 +1,11 @@
 {
-  "name": "look3-web",
+  "name": "beyond-simulator-web",
   "version": "3.6.7",
   "description": "Self-hosted editor, preview and play surface for Qianxing simulator saves",
   "type": "module",
   "main": "dist/server.js",
   "bin": {
-    "look3-web": "dist/server.js"
+    "beyond-simulator-web": "dist/server.js"
   },
   "files": [
     "dist",

@@ -1,10 +1,10 @@
 - insert:
     - id: qxqy-simulator
-      name: look3-dsh-plugin
+      name: dsh-plugin-beyond-simulator
     - id: qxqy-simulator-skill
-      name: look3-dsh-plugin/skill
+      name: dsh-plugin-beyond-simulator/skill
     - id: qxqy-simulator-preset-legacy
-      name: look3-dsh-plugin/preset
+      name: dsh-plugin-beyond-simulator/preset
     - id: qxqy-simulator-preset
       name: '@deepseek-ai/dsh-agent-preset'
       disabled: !!js "(()=>{try{process.getBuiltinModule('node:module').createRequire(process.argv[1]).resolve('@deepseek-ai/dsh-agent-preset');return false}catch{return true}})()"
@@ -98,7 +98,7 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
               customSkillDirs:
-                - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('look3-dsh-plugin/package.json')), 'dsh-plugin/presets/look3-wonderland-lua-builder/skills')"
+                - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-plugin-beyond-simulator/package.json')), 'dsh-plugin/presets/look3-wonderland-lua-builder/skills')"
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
