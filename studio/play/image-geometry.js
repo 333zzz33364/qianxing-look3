@@ -62,16 +62,19 @@ export function imageFillSpec(item, width, height) {
 
   const sweep = { radial90: 90, radial180: 180, radial360: 360 }[type]
   if (!sweep) return null
-  let originX = 0, originY = 0, start
+  // Radial angles are solved on the normalized square [-1,1]² and stretched by
+  // half extents afterwards, so a widened image keeps the same normalized cut
+  // (device sample: Radial90 BottomLeft 50% on 140x140 / 200x140 / 140x100).
+  let nx = 0, ny = 0, start
   if (type === 'radial90') {
     const [x, y, angle] = RADIAL_90[normalized(item.fillRadial90Type)] || RADIAL_90.bottomleft
-    originX = x * w / 2
-    originY = y * h / 2
+    nx = x
+    ny = y
     start = angle
   } else if (type === 'radial180') {
     const [x, y, angle] = RADIAL_180[normalized(item.fillRadialType)] || RADIAL_180.bottom
-    originX = x * w / 2
-    originY = y * h / 2
+    nx = x
+    ny = y
     start = angle
   } else {
     start = RADIAL_360[normalized(item.fillRadialType)] ?? RADIAL_360.bottom
@@ -84,7 +87,7 @@ export function imageFillSpec(item, width, height) {
     verticalType: normalized(item.fillVerticalType) || 'bottom',
     radial90Type: normalized(item.fillRadial90Type) || 'bottomleft',
     radialType: normalized(item.fillRadialType) || 'bottom',
-    originX, originY, radialStart, radialSweep: sweep, clockwise,
+    originX: nx * w / 2, originY: ny * h / 2, nx, ny, radialStart, radialSweep: sweep, clockwise,
   }
 }
 
@@ -103,25 +106,28 @@ export function imageFillCoverage(localX, localY, spec) {
   if (spec.kind !== 'radial' || !insideRect(x, y, spec.width, spec.height)) return 0
   if (spec.amount <= 0) return 0
   if (spec.amount >= 1) return 1
-  if (Math.hypot(x - spec.originX, y - spec.originY) < 1e-12) return 1
-  const angle = modulo(toDegrees(Math.atan2(x - spec.originX, -(y - spec.originY))), 360)
+  // Same normalized space as imageFillPolygon: [-1,1]² stretched by half extents.
+  const dx = x / (spec.width / 2) - spec.nx, dy = y / (spec.height / 2) - spec.ny
+  if (Math.hypot(dx, dy) < 1e-12) return 1
+  const angle = modulo(toDegrees(Math.atan2(dx, -dy)), 360)
   const delta = spec.clockwise
     ? modulo(angle - spec.radialStart, 360)
     : modulo(spec.radialStart - angle, 360)
   return delta < spec.radialSweep * spec.amount ? 1 : 0
 }
 
+/** First boundary hit of a ray inside the normalized square [-1,1]². */
 function rayRectPoint(spec, angle) {
   const radians = toRadians(angle)
   const dx = Math.sin(radians), dy = -Math.cos(radians)
   const candidates = []
-  if (dx > 1e-12) candidates.push((spec.width / 2 - spec.originX) / dx)
-  else if (dx < -1e-12) candidates.push((-spec.width / 2 - spec.originX) / dx)
-  if (dy > 1e-12) candidates.push((spec.height / 2 - spec.originY) / dy)
-  else if (dy < -1e-12) candidates.push((-spec.height / 2 - spec.originY) / dy)
+  if (dx > 1e-12) candidates.push((1 - spec.nx) / dx)
+  else if (dx < -1e-12) candidates.push((-1 - spec.nx) / dx)
+  if (dy > 1e-12) candidates.push((1 - spec.ny) / dy)
+  else if (dy < -1e-12) candidates.push((-1 - spec.ny) / dy)
   const distance = Math.min(...candidates.filter(value => value >= 0))
-  if (!Number.isFinite(distance)) return { x: spec.originX, y: spec.originY }
-  return { x: spec.originX + dx * distance, y: spec.originY + dy * distance }
+  if (!Number.isFinite(distance)) return { x: spec.nx, y: spec.ny }
+  return { x: spec.nx + dx * distance, y: spec.ny + dy * distance }
 }
 
 function angularProgress(angle, spec) {
@@ -143,18 +149,17 @@ export function imageFillPolygon(spec) {
     ]
   }
   if (spec.kind !== 'radial' || spec.amount <= 0 || !(spec.width > 0 && spec.height > 0)) return []
-  const corners = [
-    { x: -spec.width / 2, y: -spec.height / 2 },
-    { x: spec.width / 2, y: -spec.height / 2 },
-    { x: spec.width / 2, y: spec.height / 2 },
-    { x: -spec.width / 2, y: spec.height / 2 },
-  ]
-  if (spec.amount >= 1) return corners
+  const scale = point => ({ x: point.x * spec.width / 2, y: point.y * spec.height / 2 })
+  const corners = [{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }]
+  if (spec.amount >= 1) return corners.map(scale)
 
+  // Solve in the normalized square, stretch at the very end: corners, angles and
+  // dedupe distances all stay size independent.
+  const origin = { x: spec.nx, y: spec.ny }
   const sweep = spec.radialSweep * spec.amount
   const points = [{ progress: 0, point: rayRectPoint(spec, spec.radialStart) }]
   for (const point of corners) {
-    const dx = point.x - spec.originX, dy = point.y - spec.originY
+    const dx = point.x - origin.x, dy = point.y - origin.y
     if (Math.hypot(dx, dy) < 1e-12) continue
     const angle = modulo(toDegrees(Math.atan2(dx, -dy)), 360)
     const progress = angularProgress(angle, spec)
@@ -167,9 +172,8 @@ export function imageFillPolygon(spec) {
     const previous = unique.at(-1)
     if (!previous || Math.hypot(previous.x - entry.point.x, previous.y - entry.point.y) > 1e-8) unique.push(entry.point)
   }
-  const origin = { x: spec.originX, y: spec.originY }
   if (unique.length && Math.hypot(unique[0].x - origin.x, unique[0].y - origin.y) < 1e-8) unique.shift()
-  return [origin, ...unique]
+  return [origin, ...unique].map(scale)
 }
 
 function axisFeather(distance, size, feather) {

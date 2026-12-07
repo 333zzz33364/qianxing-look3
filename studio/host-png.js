@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { clipImageFill, imageFillSpec } from './play/image-fill.js'
+import { clipImageFill, imageFillClip } from './play/image-fill.js'
 import { imageMaskSpec, createMaskSampler, groupMaskedPaint, isHardRectMask } from './play/image-mask.js'
 import { applyMatrix, invertMatrix, multiplyMatrix } from './ui/layout.js'
 import { tintedImage } from './assets/raster.js'
@@ -248,8 +248,9 @@ function drawPaintItem(ctx, item, canvasHeight, assets) {
   }
   else if (item.kind === 'button') drawButtonItem(ctx, item, width, height)
   else if (item.kind !== 'grid') {
-    clipImageFill(ctx, imageFillSpec(item, width, height))
-    drawPrimitive(ctx, item, width, height, assets)
+    // Play PNG: the fill comes from Lua, so the authoring switch does not gate it.
+    const clip = item.kind === 'image' ? imageFillClip(item, width, height) : null
+    if (clipImageFill(ctx, clip)) drawPrimitive(ctx, item, width, height, assets)
   }
   drawScrollBar(ctx, item, width, height)
   ctx.restore()
@@ -495,8 +496,11 @@ function drawEditorItem(ctx, item, canvasHeight, assets) {
     // Slice before parent/local scaling: borders are local UI units.
     const width = Math.max(0, finite(item.width, box.width)), height = Math.max(0, finite(item.height, box.height))
     ctx.scale(width ? box.width / width : 1, height ? box.height / height : 1)
-    const fill = item.enableFill ? imageFillSpec(item, width, height) : null
-    clipImageFill(ctx, fill)
+    const clip = item.enableFill ? imageFillClip(item, width, height) : null
+    if (!clipImageFill(ctx, clip)) {
+      ctx.restore()
+      return
+    }
     drawPrimitive(ctx, item, width, height, assets)
     ctx.restore()
   } else if (item.kind === 'textbox' || item.kind === 'textwindow') {

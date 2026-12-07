@@ -4,8 +4,9 @@ import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { Container, Graphics, Matrix } from 'pixi.js'
 import { createRuntime } from '../../client/lua-runtime/src/index.js'
 import { paintList, playSnapshot } from '../play/session.js'
-import { renderPaintPng, renderScenePng } from '../host-png.js'
+import { renderEditorPng, renderPaintPng, renderScenePng } from '../host-png.js'
 import { PixiPlayRenderer } from '../play/pixi-renderer.js'
+import { imageFillClip } from '../play/image-fill.js'
 
 function fixture(t, imageId = 100001, children = []) {
   const runtime = createRuntime({ canvasWidth: 240, canvasHeight: 160 })
@@ -60,7 +61,12 @@ end
   const invoke = (name, ...args) => runtime.invokeOn(script.env, name, args)
   const scene = options => playSnapshot(session, { view: true, ...options }).scene
   const node = () => scene().nodes.find(item => item.name === 'Image')
-  return { runtime, root, control, session, setFill, invoke, scene, node }
+  // Editor PNG reads the authoring switch, unlike the play paths.
+  const editorPng = (enabled = true) => renderEditorPng({
+    canvas: { width: 240, height: 160 },
+    boxes: paintList(session).filter(item => item.name === 'Image').map(item => ({ ...item, enableFill: enabled })),
+  })
+  return { runtime, root, control, session, setFill, invoke, scene, node, editorPng }
 }
 
 async function pixels(png) {
@@ -160,13 +166,15 @@ test('Pixi uses image-local masks for all four half fills, hides zero, and remov
 })
 
 // Screen quadrants of a non-square rectangle, away from sector boundaries.
-// Angles are measured in local UI units, not in normalized texture space.
+// Screen quadrants of a non-square rectangle, away from sector boundaries.
+// The cut is computed in normalized image coordinates and stretched afterwards,
+// so a widened image keeps the same normalized diagonal (device sample 2026-12-05).
 const radialSamples = [[90, 50], [150, 50], [90, 110], [150, 110]]
 const radialCases = [
-  ['Radial90', 'BottomLeft', .5, [true, false, false, false]],
-  ['Radial90', 'TopLeft', .5, [true, true, false, true]],
-  ['Radial90', 'TopRight', .5, [false, false, false, true]],
-  ['Radial90', 'BottomRight', .5, [true, false, true, true]],
+  ['Radial90', 'BottomLeft', .5, [true, true, false, false]],
+  ['Radial90', 'TopLeft', .5, [true, true, false, false]],
+  ['Radial90', 'TopRight', .5, [false, false, true, true]],
+  ['Radial90', 'BottomRight', .5, [false, false, true, true]],
   ['Radial180', 'Bottom', .5, [true, false, true, false]],
   ['Radial180', 'Left', .5, [true, true, false, false]],
   ['Radial180', 'Top', .5, [false, true, false, true]],
@@ -193,6 +201,8 @@ test('radial Lua fills match independent pixel expectations in PNG and Pixi for 
     const at = await pixels(png)
     const label = `${mode}/${origin}/${amount}`
     assert.deepEqual(radialSamples.map(([x, y]) => isWhite(at(x, y))), expected, label)
+    const editorAt = await pixels(f.editorPng())
+    assert.deepEqual(radialSamples.map(([x, y]) => isWhite(editorAt(x, y))), expected, `editor ${label}`)
     assert.deepEqual(png.data, renderPaintPng(paintList(f.session), 240, 160).data, label)
     renderer.updateNode(root, f.node())
     const clip = root.__visual.children.at(-1).mask
@@ -203,6 +213,8 @@ test('radial Lua fills match independent pixel expectations in PNG and Pixi for 
     f.setFill(mode, mode === 'Radial90' ? 'TopLeft' : 'Top', amount)
     const at = await pixels(renderScenePng(f.scene(), 240, 160))
     assert.deepEqual(radialSamples.map(([x, y]) => isWhite(at(x, y))), radialSamples.map(() => amount === 1))
+    const editorAt = await pixels(f.editorPng())
+    assert.deepEqual(radialSamples.map(([x, y]) => isWhite(editorAt(x, y))), radialSamples.map(() => amount === 1))
     renderer.updateNode(root, f.node())
     assert.equal(root.__visual.children.at(-1).visible, amount === 1)
     assert.equal(root.__visual.children.at(-1).mask, undefined)
@@ -211,6 +223,44 @@ test('radial Lua fills match independent pixel expectations in PNG and Pixi for 
   f.invoke('DirectRadialFields')
   const at = await pixels(renderScenePng(f.scene(), 240, 160))
   assert.deepEqual(radialSamples.map(([x, y]) => isWhite(at(x, y))), [false, true, false, true])
+  const disabledAt = await pixels(f.editorPng(false))
+  assert.deepEqual(radialSamples.map(([x, y]) => isWhite(disabledAt(x, y))), [true, true, true, true], 'authoring switch cancels the saved radial fill')
+})
+
+test('Radial90 50% keeps the supplied device sample filled when the image is widened', async t => {
+  const f = fixture(t, 100003)
+  f.setFill('Radial90', 'BottomLeft', .5)
+  const renderer = Object.create(PixiPlayRenderer.prototype)
+  renderer.scratch = new Matrix()
+  renderer.canvasHeight = 160
+  const root = new Container()
+  t.after(() => { renderer.clearVisual(root); root.destroy() })
+  for (const [width, height] of [[140, 140], [200, 140], [140, 100]]) {
+    f.control.SetSizeDelta(width, height)
+    const at = await pixels(renderScenePng(f.scene(), 240, 160))
+    // 45% from the left and 50% from the top is inside both the triangle and cut.
+    assert.equal(isWhite(at(120 - width * .05, 80)), true, `${width}x${height}`)
+    renderer.updateNode(root, f.node())
+    const clip = root.__visual.children.at(-1).mask
+    assert.equal(clip.containsPoint({ x: -width * .05, y: 0 }), true)
+    assert.equal(clip.containsPoint({ x: width * .05, y: 0 }), false)
+  }
+})
+
+test('all radial clip origins retain normalized vertices across nonuniform sizes', () => {
+  for (const fillType of ['Radial90', 'Radial180', 'Radial360']) {
+    const key = fillType === 'Radial90' ? 'fillRadial90Type' : 'fillRadialType'
+    const origins = fillType === 'Radial90' ? ['BottomLeft', 'TopLeft', 'TopRight', 'BottomRight'] : ['Bottom', 'Left', 'Top', 'Right']
+    for (const origin of origins) for (const fillAmount of [.13, .25, .37, .5, .73, .99]) {
+      const item = { fillType, [key]: origin, fillAmount }
+      const expected = imageFillClip(item, 1, 1).points
+      for (const [width, height] of [[140, 140], [200, 140], [140, 200], [800, 40]]) {
+        const actual = imageFillClip(item, width, height).points
+        assert.equal(actual.length, expected.length)
+        actual.forEach((value, i) => assert.ok(Math.abs(value / (i % 2 ? height : width) - expected[i]) < 1e-12))
+      }
+    }
+  }
 })
 
 test('radial origin-only edits and Lua Tween progress reach scene deltas and replace stale Pixi clips', async t => {

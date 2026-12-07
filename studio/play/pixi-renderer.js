@@ -1,5 +1,5 @@
 import { Application, CanvasSource, ImageSource, Container, DOMAdapter, Graphics, Matrix, Mesh, MeshGeometry, Sprite, Text, TextStyle, Texture } from 'pixi.js'
-import { imageFillSpec, imageFillPolygon } from './image-fill.js'
+import { imageFillClip } from './image-fill.js'
 import { imageMaskSpec, isHardRectMask, paintMaskCanvas, maskedPaintScene } from './image-mask.js'
 import { maskRasterSize } from './image-mask-raster.js'
 import { scrollBarGeometry, visibleTextLines, intersectClipPolygons, rectClipPolygon } from './scroll-geometry.js'
@@ -115,6 +115,25 @@ function visualKeyOf(item, width, height) {
 
 function spriteCircle(item) {
   return item.kind === 'image' && item.primitive === 'circle' && (!item.fillType || item.fillType === 'Unused')
+}
+
+/**
+ * Clip one artwork container to the shared image fill. Returns nothing; a hidden
+ * artwork or an empty clip simply leaves the mask off. The clip Graphics is
+ * added to the visual container so it is destroyed together with the rest.
+ */
+function applyImageFill(container, artwork, item, width, height) {
+  const fill = imageFillClip(item, width, height)
+  if (!fill || !artwork.visible) return
+  if (fill.kind === 'empty') {
+    artwork.visible = false
+    return
+  }
+  const clip = new Graphics()
+  if (fill.kind === 'rect') clip.rect(fill.x, fill.y, fill.width, fill.height)
+  else clip.poly(fill.points)
+  artwork.mask = clip.fill(0xffffff)
+  container.addChild(clip)
 }
 
 export function createCircleTexture(size) {
@@ -460,16 +479,8 @@ export class PixiPlayRenderer {
       const color = argb(item.imageColor, 0xffffffff)
       sprite.tint = color.color
       sprite.alpha = color.alpha
-      const fill = imageFillSpec(item, width, height)
-      const fillPoints = fill && imageFillPolygon(fill)
-      // Linear fills clip even at full progress; a complete radial fill needs none.
-      const clipped = fill && !(fill.kind === 'radial' && fill.amount >= 1)
-      sprite.visible = width > 0 && height > 0 && (!fill || fillPoints.length >= 3)
-      if (clipped && sprite.visible) {
-        const clip = new Graphics().poly(fillPoints.flatMap(point => [point.x, point.y])).fill(0xffffff)
-        sprite.mask = clip
-        visual.addChild(clip)
-      }
+      sprite.visible = width > 0 && height > 0
+      applyImageFill(visual, sprite, item, width, height)
       visual.addChild(sprite)
     } else if (spriteCircle(item)) {
       const circle = new Sprite({ texture: this.circleTexture(Math.max(width, height)), anchor: 0.5 })
@@ -490,19 +501,11 @@ export class PixiPlayRenderer {
       } else {
         graphic.rect(-width / 2, -height / 2, width, height).fill(color)
       }
-      const fill = imageFillSpec(item, width, height)
-      const fillPoints = fill && imageFillPolygon(fill)
-      const clipped = fill && !(fill.kind === 'radial' && fill.amount >= 1)
-      if (clipped) {
-        // A zero-size Graphics mask has no geometry; hide the image explicitly
-        // so all rendering backends agree that amount zero is empty.
-        graphic.visible = fillPoints.length >= 3
-        if (graphic.visible) {
-          const clip = new Graphics().poly(fillPoints.flatMap(point => [point.x, point.y])).fill({ color: 0xffffff, alpha: 1 })
-          graphic.mask = clip
-          visual.addChild(clip)
-        }
-      }
+      const fill = imageFillClip(item, width, height)
+      // A zero-size Graphics mask has no geometry; hide the image explicitly
+      // so all rendering backends agree that amount zero is empty.
+      if (fill?.kind === 'empty') graphic.visible = false
+      applyImageFill(visual, graphic, item, width, height)
       visual.addChild(graphic)
     }
     this.updateScrollBar(visual, item, width, height)

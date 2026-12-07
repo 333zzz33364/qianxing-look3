@@ -1,7 +1,7 @@
 import { loadBrowserImageAsset, loadBrowserImageMetadata, subscribeImageRefresh } from '../studio/assets/browser.js'
 import { tintedImage } from '../studio/assets/raster.js'
 import { rasterizeSlices, resolveImageType } from '../studio/assets/image-stretch.js'
-import { clipImageFill, imageFillSpec } from '../studio/play/image-fill.js'
+import { clipImageFill, imageFillClip } from '../studio/play/image-fill.js'
 import { imageAssetKey, imageSourceName, isRemoteImage } from '../studio/assets/catalog.js'
 
 function canvas(width, height) {
@@ -38,8 +38,11 @@ export function createImagePreview(React) {
       const controlHeight = Math.max(0, Number.isFinite(Number(item.height)) ? Number(item.height) : el.height)
       ctx.save()
       ctx.translate(el.width / 2, el.height / 2)
-      const fill = item.enableFill ? imageFillSpec(item, controlWidth, controlHeight) : null
-      clipImageFill(ctx, fill, controlWidth ? el.width / controlWidth : 1, controlHeight ? el.height / controlHeight : 1)
+      const clip = item.enableFill ? imageFillClip(item, controlWidth, controlHeight) : null
+      if (!clipImageFill(ctx, clip, controlWidth ? el.width / controlWidth : 1, controlHeight ? el.height / controlHeight : 1)) {
+        ctx.restore()
+        return
+      }
       ctx.translate(-el.width / 2, -el.height / 2)
       ctx.globalAlpha = ((Number(item.imageColor ?? 0xffffffff) >>> 24) & 255) / 255
       ctx.drawImage(image, 0, 0)
