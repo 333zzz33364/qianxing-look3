@@ -1,4 +1,5 @@
 import { createRuntime } from 'qxqy-lua-runtime'
+import { luaValueFromJson } from 'qxqy-server'
 
 function same(actual, expected) {
   return JSON.stringify(actual) === JSON.stringify(expected)
@@ -31,7 +32,7 @@ function readField(control, field) {
 function makeQuery(snap) {
   return {
     var(entityType, name) {
-      return snap.server?.vars?.[entityType]?.[name]?.value ?? null
+      return luaValueFromJson(snap.server?.vars?.[entityType]?.[name]?.value ?? null)
     },
     logs() {
       return (snap.logs || []).map((row) => row.text)
@@ -61,7 +62,7 @@ function makeQuery(snap) {
     },
     signals(direction) {
       const key = direction === 'outbound' ? 'outbound' : 'inbound'
-      return (snap.server?.[key] || []).map((row) => ({ name: row.name, values: row.values }))
+      return (snap.server?.[key] || []).map((row) => ({ name: row.name, values: luaValueFromJson(row.values) }))
     },
   }
 }

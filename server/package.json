@@ -10,6 +10,7 @@
   },
   "files": [
     "index.js",
+    "lua-value.js",
     "README.md"
   ],
   "scripts": {

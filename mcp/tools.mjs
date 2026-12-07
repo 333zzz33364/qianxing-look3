@@ -166,7 +166,7 @@ export const TOOLS = [
   },
   {
     name: 'look3_gil_export',
-    description: '把当前工程相对源 .gil 的改动写成新存档，绝不覆盖原档：控件名字、文本框文案与字号、四平台 RectTransform（锚点/偏移/枢轴/尺寸/缩放）、关卡名。旋转与增删控件会被拒绝并给出原因（别的段按 guid 引用控件）。写盘前用自家解析器复核容器头尾。用法：先 look3_studio_load 打开「xxx.gil预览.json」，改完再调本工具。',
+    description: '先用 look3_studio_load 打开 .gil 预览 JSON。编辑后将改动另存为 .gil，保留源档。支持关卡名、控件名、文本框文案与字号、四平台布局（锚点、偏移、枢轴、尺寸、缩放、Z 轴旋转）、图片 ARGB 颜色，以及用已知静态图库编号替换原图的静态直接编号。X/Y 轴倾转、增删控件、跨来源换图或替换动态图片引用会阻止整次导出并返回原因。Z 轴旋转、改色和换图已通过本地回读，仍待千星编辑器导入验证。',
     inputSchema: objectSchema({
       ...handleProperty,
       source: { type: 'string', description: '可选：工作区内相对路径的源 .gil；省略时用工程 meta.sourceFile（预览时记下的源档）。' },

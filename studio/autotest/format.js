@@ -1,3 +1,5 @@
+import { luaValueFromJson, luaValueToJson } from 'qxqy-server'
+
 export const CASE_FORMAT = 'qxqy-autotest'
 export const CASE_VERSION = 1
 export const DEFAULT_DT = 1 / 30
@@ -41,11 +43,12 @@ function normalizeEvent(raw, index) {
     payload.entityType = String(payload.entityType || raw.entityType || '')
     payload.name = String(payload.name || raw.name || '')
     if (payload.value === undefined) payload.value = raw.value
-    if (payload.value === undefined) payload.value = null
+    payload.value = luaValueToJson(luaValueFromJson(payload.value))
     if (!payload.entityType || !payload.name) throw new Error('serverSet requires entityType and name')
   } else if (kind === 'serverSend') {
     payload.name = String(payload.name || raw.name || '')
-    payload.params = Array.isArray(payload.params) ? payload.params : (Array.isArray(raw.params) ? raw.params : [])
+    const params = Array.isArray(payload.params) ? payload.params : (Array.isArray(raw.params) ? raw.params : [])
+    payload.params = luaValueToJson(luaValueFromJson(params))
     payload.target = String(payload.target || raw.target || 'PlayerSelf')
     if (!payload.name) throw new Error('serverSend requires signal name')
   } else if (kind === 'view') {
@@ -84,12 +87,12 @@ function normalizeAssert(raw, index) {
     row.name = String(raw.name || '')
     if (!row.entityType || !row.name) throw new Error('var assert requires entityType and name')
     if (!Object.prototype.hasOwnProperty.call(raw, 'equals')) throw new Error('var assert requires equals')
-    row.equals = cloneJson(raw.equals)
+    row.equals = luaValueToJson(luaValueFromJson(raw.equals))
   } else if (kind === 'signal') {
     row.direction = raw.direction === 'outbound' ? 'outbound' : 'inbound'
     row.name = String(raw.name || '')
     if (!row.name) throw new Error('signal assert requires name')
-    if (raw.values !== undefined) row.values = cloneJson(raw.values)
+    if (raw.values !== undefined) row.values = luaValueToJson(luaValueFromJson(raw.values))
   } else if (kind === 'tree') {
     row.name = String(raw.name || '')
     row.exists = raw.exists !== false

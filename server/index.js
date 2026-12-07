@@ -1,4 +1,7 @@
 /** Thin single-process server: custom variables + signals + a small executable rule set. No full node graph. */
+import { luaValueFromJson, luaValueToJson } from './lua-value.js'
+
+export { luaValueFromJson, luaValueToJson }
 
 export const MAX_PLAYERS = 8
 export const PLAYER_SLOTS = Object.freeze(Array.from({ length: MAX_PLAYERS }, (_, i) => `Player${i + 1}`))
@@ -124,6 +127,7 @@ function inferType(value) {
   if (value === null || value === undefined) return ''
   if (typeof value === 'boolean') return 'Bool'
   if (typeof value === 'string') return 'String'
+  if (typeof value === 'bigint') return 'Int'
   if (typeof value === 'number') return Number.isInteger(value) ? 'Int' : 'Float'
   if (Array.isArray(value)) {
     if (value.length === 0) return 'IntList'
@@ -141,16 +145,6 @@ function inferType(value) {
 function cloneJson(value) {
   if (value === undefined) return null
   return JSON.parse(JSON.stringify(value))
-}
-
-function valuesOfParams(params) {
-  if (!Array.isArray(params)) return []
-  return params.map((item) => {
-    if (item && typeof item === 'object' && Object.prototype.hasOwnProperty.call(item, 'value') && ('type' in item)) {
-      return item.value
-    }
-    return item
-  })
 }
 
 function typedParams(params) {
@@ -184,7 +178,9 @@ function signalParamReference(value, label) {
 }
 
 function normalizeValueSpec(value, label) {
-  return signalParamReference(value, label) || cloneJson(value)
+  const ref = signalParamReference(value, label)
+  if (ref) return ref
+  return luaValueToJson(luaValueFromJson(value))
 }
 
 function normalizeLogicAction(raw, ruleIndex, actionIndex) {
@@ -275,9 +271,9 @@ function resolveLogicValue(spec, entry, { typed = false } = {}) {
     if (ref.fromSignalParam >= values.length) {
       throw new Error(`signal ${entry.name} has no parameter at index ${ref.fromSignalParam}`)
     }
-    return cloneJson(values[ref.fromSignalParam])
+    return structuredClone(values[ref.fromSignalParam] ?? null)
   }
-  return cloneJson(spec)
+  return luaValueFromJson(spec)
 }
 
 function luaEntityForSlot(slot) {
@@ -325,8 +321,8 @@ export function createServer(options = {}) {
   }
 
   function applyIntRange(entityType, name, value) {
-    if (typeof value !== 'number' || !Number.isInteger(value)) return { ok: true, value }
-    if (value >= INT_MIN && value <= INT_MAX) return { ok: true, value }
+    if (typeof value !== 'bigint' && !Number.isInteger(value)) return { ok: true, value }
+    if (value >= INT_MIN && value <= INT_MAX) return { ok: true, value: Number(value) }
     log('engine', `Int custom variable ${entityType}.${name} out of range ${value}; keeping previous legal value`)
     return { ok: false, value: bags[entityType][name] }
   }
@@ -442,7 +438,8 @@ export function createServer(options = {}) {
       }
       const type = spec.type ? String(spec.type) : inferType(spec.value ?? spec.defaultValue)
       if (type && !VAR_TYPES.includes(type)) throw new Error(`unsupported custom variable type: ${type}`)
-      const value = spec.value !== undefined ? spec.value : (spec.defaultValue !== undefined ? spec.defaultValue : null)
+      let value = spec.value !== undefined ? spec.value : (spec.defaultValue !== undefined ? spec.defaultValue : null)
+      if (type === 'Int' && typeof value === 'bigint') value = applyIntRange(slot, key, value).value ?? null
       record(slot, key, value, type)
       return api.getVar(slot, key)
     },
@@ -484,7 +481,7 @@ export function createServer(options = {}) {
             entityType: et,
             name,
             type: meta[et][name]?.type || '',
-            value: cloneJson(bags[et][name]),
+            value: luaValueToJson(bags[et][name]),
           })
         }
       }
@@ -495,12 +492,13 @@ export function createServer(options = {}) {
       const sender = normalizePlayerIndex(playerIndex || viewPlayerIndex, playerCount)
       syncRuntimeClock(sender)
       const signalName = requireSignalName(name)
+      const parameters = typedParams(params)
       const entry = {
         id: seq++,
         direction: 'inbound',
         name: signalName,
-        params: typedParams(params),
-        values: valuesOfParams(params),
+        params: parameters,
+        values: parameters.map(row => row.value),
         time: clock,
         playerIndex: sender,
         from: playerEntity(sender),
@@ -515,12 +513,13 @@ export function createServer(options = {}) {
       const clientTarget = requireClientSignalTarget(target)
       const relative = playerIndex || viewPlayerIndex
       const players = deliveryPlayers(clientTarget, relative)
+      const parameters = typedParams(params)
       const entry = {
         id: seq++,
         direction: 'outbound',
         name: signalName,
-        params: typedParams(params),
-        values: valuesOfParams(params),
+        params: parameters,
+        values: parameters.map(row => row.value),
         time: clock,
         target: clientTarget,
         players,
@@ -603,9 +602,9 @@ export function createServer(options = {}) {
         const slot = resolveSlot(row.entityType)
         const key = requireName(row.name)
         if (Object.prototype.hasOwnProperty.call(bags[slot], key)) {
-          api.setVar(slot, key, row.value ?? row.defaultValue, { notify: false, type: row.type })
+          api.setVar(slot, key, luaValueFromJson(row.value ?? row.defaultValue), { notify: false, type: row.type })
         } else {
-          api.defineVar(slot, key, row)
+          api.defineVar(slot, key, { ...row, value: luaValueFromJson(row.value), defaultValue: luaValueFromJson(row.defaultValue) })
         }
       }
     },
@@ -646,13 +645,13 @@ export function createServer(options = {}) {
         AvatarSelf: {},
       }
       for (const name of Object.keys(bags.Level)) {
-        vars.Level[name] = { type: meta.Level[name]?.type || '', value: cloneJson(bags.Level[name]) }
+        vars.Level[name] = { type: meta.Level[name]?.type || '', value: luaValueToJson(bags.Level[name]) }
       }
       for (const name of Object.keys(bags[viewPlayer])) {
-        vars.PlayerSelf[name] = { type: meta[viewPlayer][name]?.type || '', value: cloneJson(bags[viewPlayer][name]) }
+        vars.PlayerSelf[name] = { type: meta[viewPlayer][name]?.type || '', value: luaValueToJson(bags[viewPlayer][name]) }
       }
       for (const name of Object.keys(bags[viewAvatar])) {
-        vars.AvatarSelf[name] = { type: meta[viewAvatar][name]?.type || '', value: cloneJson(bags[viewAvatar][name]) }
+        vars.AvatarSelf[name] = { type: meta[viewAvatar][name]?.type || '', value: luaValueToJson(bags[viewAvatar][name]) }
       }
       for (let i = 1; i <= playerCount; i += 1) {
         const player = playerEntity(i)
@@ -660,10 +659,10 @@ export function createServer(options = {}) {
         vars[player] = {}
         vars[avatar] = {}
         for (const name of Object.keys(bags[player])) {
-          vars[player][name] = { type: meta[player][name]?.type || '', value: cloneJson(bags[player][name]) }
+          vars[player][name] = { type: meta[player][name]?.type || '', value: luaValueToJson(bags[player][name]) }
         }
         for (const name of Object.keys(bags[avatar])) {
-          vars[avatar][name] = { type: meta[avatar][name]?.type || '', value: cloneJson(bags[avatar][name]) }
+          vars[avatar][name] = { type: meta[avatar][name]?.type || '', value: luaValueToJson(bags[avatar][name]) }
         }
       }
       return {
@@ -676,8 +675,8 @@ export function createServer(options = {}) {
         inbound: recent(inbound).map((row) => ({
           id: row.id,
           name: row.name,
-          params: cloneJson(row.params),
-          values: cloneJson(row.values),
+          params: luaValueToJson(row.params),
+          values: luaValueToJson(row.values),
           time: row.time,
           playerIndex: row.playerIndex,
           from: row.from,
@@ -685,8 +684,8 @@ export function createServer(options = {}) {
         outbound: recent(outbound).map((row) => ({
           id: row.id,
           name: row.name,
-          params: cloneJson(row.params),
-          values: cloneJson(row.values),
+          params: luaValueToJson(row.params),
+          values: luaValueToJson(row.values),
           time: row.time,
           target: row.target,
           players: Array.isArray(row.players) ? row.players.slice() : [],
