@@ -133,13 +133,6 @@ export class LuaRuntime {
     return generated
   }
 
-  pushPackedColor(L, packed) {
-    const v = packed >>> 0
-    // Fengari Lua integers are 32-bit; values above 0x7fffffff must go as numbers.
-    if ((v | 0) === v) lua.lua_pushinteger(L, v)
-    else lua.lua_pushnumber(L, v)
-  }
-
   retainLuaCallback(fn) {
     retainLuaFunction(fn)
   }
@@ -325,7 +318,7 @@ export class LuaRuntime {
     if (v instanceof TweenSequence) return 'TweenSequence'
     if (v instanceof Tween) return 'Tween'
     if (v.typeofName) return v.typeofName
-    if (typeof v === 'number') return 'number'
+    if (typeof v === 'number' || typeof v === 'bigint') return 'number'
     if (typeof v === 'string') return 'string'
     if (typeof v === 'boolean') return 'boolean'
     return typeof v
@@ -334,18 +327,19 @@ export class LuaRuntime {
   pushColorLib(L) {
     lua.lua_newtable(L)
     lua.lua_pushcfunction(L, (LL) => {
-      this.pushPackedColor(LL, packRgba(lua.lua_tonumber(LL, 1), lua.lua_tonumber(LL, 2), lua.lua_tonumber(LL, 3), 255))
+      lua.lua_pushinteger(LL, packRgba(lua.lua_tonumber(LL, 1), lua.lua_tonumber(LL, 2), lua.lua_tonumber(LL, 3), 255))
       return 1
     })
     lua.lua_setfield(L, -2, sl('FromRGB'))
     lua.lua_pushcfunction(L, (LL) => {
       const a = lua.lua_isnoneornil(LL, 4) ? 255 : lua.lua_tonumber(LL, 4)
-      this.pushPackedColor(LL, packRgba(lua.lua_tonumber(LL, 1), lua.lua_tonumber(LL, 2), lua.lua_tonumber(LL, 3), a))
+      lua.lua_pushinteger(LL, packRgba(lua.lua_tonumber(LL, 1), lua.lua_tonumber(LL, 2), lua.lua_tonumber(LL, 3), a))
       return 1
     })
     lua.lua_setfield(L, -2, sl('FromRGBA'))
     lua.lua_pushcfunction(L, (LL) => {
-      const packed = lua.lua_tonumber(LL, 1) >>> 0
+      const packed = lua.lua_isinteger(LL, 1) ? lua.lua_tointeger(LL, 1) : lua.lua_tonumber(LL, 1)
+      // Device (TWSEM v1): channels come back as integers.
       for (const channel of unpackRgba(packed)) lua.lua_pushinteger(LL, channel)
       return 4
     })
@@ -356,7 +350,7 @@ export class LuaRuntime {
       const g = lua.lua_tonumber(LL, 3)
       const b = lua.lua_tonumber(LL, 4)
       const a = lua.lua_isnoneornil(LL, 5) ? 255 : lua.lua_tonumber(LL, 5)
-      this.pushPackedColor(LL, packRgba(r, g, b, a))
+      lua.lua_pushinteger(LL, packRgba(r, g, b, a))
       return 1
     })
     lua.lua_setfield(L, -2, sl('__call'))
@@ -496,6 +490,9 @@ export class LuaRuntime {
       Tween: (LL) => {
         const obj = hostOf(lua.lua_touserdata(LL, 1)) || toJs(LL, rt, 1)
         const data = toJs(LL, rt, 2) || {}
+        if (Object.values(data).some(value => typeof value === 'bigint')) {
+          return lauxlib.luaL_error(LL, sl('Tween fields require numbers within the host safe integer range'))
+        }
         const dur = lua.lua_tonumber(LL, 3)
         const tw = new Tween(rt, obj, data, dur)
         rt.pushTween(LL, tw)
@@ -861,7 +858,7 @@ export class LuaRuntime {
     lua.lua_pop(L, 1)
   }
 
-  method(fn) {
+  method(fn, { allowWideIntegers = false } = {}) {
     const rt = this
     return (LL) => {
       const obj = hostFromLua(LL, 1) || hostOf(lua.lua_touserdata(LL, 1))
@@ -869,6 +866,9 @@ export class LuaRuntime {
       const args = []
       for (let i = 2; i <= n; i++) args.push(toJs(LL, rt, i))
       try {
+        if (!allowWideIntegers && args.some(value => typeof value === 'bigint')) {
+          throw new RangeError('argument exceeds the host safe integer range')
+        }
         const ret = fn(obj, ...args)
         if (ret === obj) {
           lua.lua_pushvalue(LL, 1)
@@ -1037,6 +1037,9 @@ export class LuaRuntime {
       (obj, key, val) => {
         const access = luaFieldAccess(obj, key)
         if (access === 'rw') {
+          if (typeof val === 'bigint') throw new RangeError(`${key} exceeds the host safe integer range`)
+          // Both text control types declare these fields as integer. The device
+          // rejects fractional fontSize values (e.g. a scaled badge's 23.56).
           if ((key === 'fontSize' || key === 'minimumFontSize') && !Number.isInteger(val)) {
             const valueType = val === null ? 'nil' : typeof val
             throw new Error(`bad argument #2 to '${key}' (integer expected, got ${valueType})`)
@@ -1142,11 +1145,12 @@ export class LuaRuntime {
   }
 
   mtSignal(L) {
+    const method = (fn) => this.method(fn, { allowWideIntegers: true })
     this.mtIndexNewindex(L, 'ServerSignal', () => undefined, () => {}, {
-      AddParam: this.method((o, t, v) => o.AddParam(t, v)),
+      AddParam: method((o, t, v) => o.AddParam(t, v)),
       SendSignal: this.method((o) => o.SendSignal()),
-      AddInt: this.method((o, v) => o.AddInt(v)),
-      AddIntList: this.method((o, v) => o.AddIntList(v)),
+      AddInt: method((o, v) => o.AddInt(v)),
+      AddIntList: method((o, v) => o.AddIntList(v)),
       AddFloat: this.method((o, v) => o.AddFloat(v)),
       AddFloatList: this.method((o, v) => o.AddFloatList(v)),
       AddString: this.method((o, v) => o.AddString(v)),
@@ -1155,14 +1159,14 @@ export class LuaRuntime {
       AddVector3List: this.method((o, v) => o.AddVector3List(v)),
       AddBool: this.method((o, v) => o.AddBool(v)),
       AddBoolList: this.method((o, v) => o.AddBoolList(v)),
-      AddGuid: this.method((o, v) => o.AddGuid(v)),
-      AddGuidList: this.method((o, v) => o.AddGuidList(v)),
-      AddEntity: this.method((o, v) => o.AddEntity(v)),
-      AddEntityList: this.method((o, v) => o.AddEntityList(v)),
-      AddPrefabId: this.method((o, v) => o.AddPrefabId(v)),
-      AddPrefabIdList: this.method((o, v) => o.AddPrefabIdList(v)),
-      AddConfigId: this.method((o, v) => o.AddConfigId(v)),
-      AddConfigIdList: this.method((o, v) => o.AddConfigIdList(v)),
+      AddGuid: method((o, v) => o.AddGuid(v)),
+      AddGuidList: method((o, v) => o.AddGuidList(v)),
+      AddEntity: method((o, v) => o.AddEntity(v)),
+      AddEntityList: method((o, v) => o.AddEntityList(v)),
+      AddPrefabId: method((o, v) => o.AddPrefabId(v)),
+      AddPrefabIdList: method((o, v) => o.AddPrefabIdList(v)),
+      AddConfigId: method((o, v) => o.AddConfigId(v)),
+      AddConfigIdList: method((o, v) => o.AddConfigIdList(v)),
     })
   }
 
@@ -1311,7 +1315,7 @@ export class LuaRuntime {
       env: L,
       lifecyclePhase: 'idle',
     }
-    rec.invoke = (name, args) => this.invokeOn(L, name, args)
+    rec.invoke = (name, args, preserveFloats) => this.invokeOn(L, name, args, preserveFloats)
     if (control) control.scripts.push(rec)
     this.mountedScripts.push(rec)
     this.pushScript(L, rec)
@@ -1404,10 +1408,10 @@ export class LuaRuntime {
     const L = target.env
     if (!L || L.l_G !== LL.l_G) {
       const args = []
-      for (let i = 3; i <= lua.lua_gettop(LL); i++) args.push(toJs(LL, this, i))
+      for (let i = 3; i <= lua.lua_gettop(LL); i++) args.push(toJs(LL, this, i, true))
       let ret
       try {
-        ret = target.invoke(name, args)
+        ret = target.invoke(name, args, true)
       } catch (err) {
         return lauxlib.luaL_error(LL, sl(String(err.message || err)))
       }
@@ -1427,35 +1431,24 @@ export class LuaRuntime {
     return lua.lua_gettop(LL)
   }
 
-  invokeOn(L, name, args) {
+  invokeOn(L, name, args, preserveFloats = false) {
     const top = lua.lua_gettop(L)
-    lua.lua_getglobal(L, sl(name))
-    if (!lua.lua_isfunction(L, -1)) {
+    try {
+      lua.lua_getglobal(L, sl(name))
+      if (!lua.lua_isfunction(L, -1)) return undefined
+      for (const a of args) pushValue(L, this, a)
+      const st = lua.lua_pcall(L, args.length, LUA_MULTRET, 0)
+      if (st !== LUA_OK) throw new Error(luaString(L, -1))
+      const n = lua.lua_gettop(L) - top
+      if (n === 0) return undefined
+      if (n === 1) return toJs(L, this, -1, preserveFloats)
+      const results = []
+      for (let i = 1; i <= n; i++) results.push(toJs(L, this, top + i, preserveFloats))
+      results.__multi = true
+      return results
+    } finally {
       lua.lua_settop(L, top)
-      return undefined
     }
-    for (const a of args) pushValue(L, this, a)
-    const st = lua.lua_pcall(L, args.length, LUA_MULTRET, 0)
-    if (st !== LUA_OK) {
-      const msg = luaString(L, -1)
-      lua.lua_settop(L, top)
-      throw new Error(msg)
-    }
-    const n = lua.lua_gettop(L) - top
-    if (n <= 0) {
-      lua.lua_settop(L, top)
-      return undefined
-    }
-    if (n === 1) {
-      const ret = toJs(L, this, -1)
-      lua.lua_settop(L, top)
-      return ret
-    }
-    const results = []
-    for (let i = 1; i <= n; i++) results.push(toJs(L, this, top + i))
-    lua.lua_settop(L, top)
-    results.__multi = true
-    return results
   }
 
   runScriptPhase(phaseName, dt) {

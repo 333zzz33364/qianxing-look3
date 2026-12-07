@@ -1,8 +1,8 @@
-import fengari from 'fengari'
+import luaNode from 'luanode-vm'
 
 const {
   lua, lauxlib, lualib, to_luastring, to_jsstring,
-} = fengari
+} = luaNode
 
 const LUA_TNIL = lua.LUA_TNIL
 const LUA_TBOOLEAN = lua.LUA_TBOOLEAN
@@ -29,8 +29,7 @@ export function hostOf(ud) {
   return HOST.get(ud)
 }
 
-// Marks a number that Lua must receive as a float even when it is integral
-// (device rotation reads return 244.0, never the integer 244).
+// Carries Lua's float subtype even when the numeric value is integral.
 export class LuaFloat {
   constructor(value) {
     this.value = value
@@ -51,12 +50,17 @@ export function pushValue(L, runtime, value) {
     lua.lua_pushboolean(L, value)
     return
   }
+  if (t === 'bigint') {
+    if (BigInt.asIntN(64, value) !== value) throw new RangeError('integer is outside the signed 64-bit range')
+    lua.lua_pushinteger(L, value)
+    return
+  }
+  if (Number.isSafeInteger(value)) {
+    lua.lua_pushinteger(L, value)
+    return
+  }
   if (t === 'number') {
-    if (Number.isInteger(value) && Math.abs(value) <= 0x7fffffff) {
-      lua.lua_pushinteger(L, value)
-    } else {
-      lua.lua_pushnumber(L, value)
-    }
+    lua.lua_pushnumber(L, value)
     return
   }
   if (t === 'string') {
@@ -144,14 +148,15 @@ export function hostFromLua(L, idx) {
   return null
 }
 
-export function toJs(L, runtime, idx) {
+export function toJs(L, runtime, idx, preserveFloats = false) {
   idx = lua.lua_absindex(L, idx)
   const tp = lua.lua_type(L, idx)
   if (tp === LUA_TNIL) return null
   if (tp === LUA_TBOOLEAN) return !!lua.lua_toboolean(L, idx)
   if (tp === LUA_TNUMBER) {
     if (lua.lua_isinteger(L, idx)) return lua.lua_tointeger(L, idx)
-    return lua.lua_tonumber(L, idx)
+    const value = lua.lua_tonumber(L, idx)
+    return preserveFloats ? new LuaFloat(value) : value
   }
   if (tp === LUA_TSTRING) return luaString(L, idx)
   if (tp === LUA_TUSERDATA) {
@@ -168,14 +173,16 @@ export function toJs(L, runtime, idx) {
     lua.lua_pushnil(L)
     while (lua.lua_next(L, idx) !== 0) {
       const k = toJs(L, runtime, -2)
-      const v = toJs(L, runtime, -1)
+      const v = toJs(L, runtime, -1, preserveFloats)
       entries.push([k, v])
       lua.lua_pop(L, 1)
     }
     const numeric = new Map(entries.filter(([key]) => Number.isInteger(key) && key >= 1))
     let sequenceLength = 0
     while (numeric.has(sequenceLength + 1)) sequenceLength += 1
-    const value = sequenceLength > 0 ? [] : {}
+    // Cross-script tables are rebuilt from entries. A sparse integer key must
+    // not force Lua to preallocate a large array when the value is pushed back.
+    const value = sequenceLength > 0 && (!preserveFloats || sequenceLength === entries.length) ? [] : {}
     for (const [key, entryValue] of entries) {
       if (Array.isArray(value) && Number.isInteger(key) && key >= 1) value[key - 1] = entryValue
       else if (typeof key === 'string' || typeof key === 'number') value[key] = entryValue
@@ -201,21 +208,19 @@ function wrapLuaFunction(L, runtime, ref) {
   const fn = (...args) => {
     if (fn.__luaRef == null) throw new Error('attempt to call a released Lua callback')
     const top = lua.lua_gettop(L)
-    lua.lua_rawgeti(L, lua.LUA_REGISTRYINDEX, fn.__luaRef)
-    for (const a of args) pushValue(L, runtime, a)
-    const status = lua.lua_pcall(L, args.length, lua.LUA_MULTRET, 0)
-    if (status !== LUA_OK) {
-      const msg = luaString(L, -1)
+    try {
+      lua.lua_rawgeti(L, lua.LUA_REGISTRYINDEX, fn.__luaRef)
+      for (const a of args) pushValue(L, runtime, a)
+      const status = lua.lua_pcall(L, args.length, lua.LUA_MULTRET, 0)
+      if (status !== LUA_OK) throw new Error(luaString(L, -1))
+      const results = []
+      for (let i = top + 1; i <= lua.lua_gettop(L); i++) results.push(toJs(L, runtime, i))
+      if (results.length === 0) return undefined
+      if (results.length === 1) return results[0]
+      return results
+    } finally {
       lua.lua_settop(L, top)
-      throw new Error(msg)
     }
-    const n = lua.lua_gettop(L) - top
-    const results = []
-    for (let i = 1; i <= n; i++) results.push(toJs(L, runtime, top + i))
-    lua.lua_settop(L, top)
-    if (results.length === 0) return undefined
-    if (results.length === 1) return results[0]
-    return results
   }
   fn.__luaRef = ref
   fn.__luaState = L
@@ -282,8 +287,53 @@ export function closeLuaState(L) {
   lua.lua_close(L)
 }
 
+let legacyRandomSeed
+
+function legacyRandom() {
+  if (legacyRandomSeed === undefined) return Math.random()
+  // Keep the old Number multiplication and 31-bit mask for seeded replays.
+  legacyRandomSeed = (1103515245 * legacyRandomSeed + 12345) & 0x7fffffff
+  return legacyRandomSeed / 0x80000000
+}
+
+function installRandom(L) {
+  lua.lua_getfield(L, -1, sl('random'))
+  lua.lua_pushcclosure(L, (LL) => {
+    const count = lua.lua_gettop(LL)
+    const fraction = legacyRandom()
+    if (count === 0) {
+      lua.lua_pushnumber(LL, fraction)
+      return 1
+    }
+    const low = count === 1 ? 1 : lua.lua_tointegerx(LL, 1)
+    const high = lua.lua_tointegerx(LL, count)
+    if (count <= 2 && typeof low === 'number' && typeof high === 'number'
+      && low >= -0x80000000 && high <= 0x7fffffff && low <= high
+      && (low >= 0 || high <= 0x7fffffff + low)) {
+      lua.lua_pushinteger(LL, low + Math.floor(fraction * (high - low + 1)))
+      return 1
+    }
+    lua.lua_pushvalue(LL, lua.lua_upvalueindex(1))
+    lua.lua_insert(LL, 1)
+    lua.lua_call(LL, count, 1)
+    return 1
+  }, 1)
+  lua.lua_setfield(L, -2, sl('random'))
+
+  lua.lua_getfield(L, -1, sl('randomseed'))
+  lua.lua_pushcclosure(L, (LL) => {
+    legacyRandomSeed = (lauxlib.luaL_checknumber(LL, 1) | 0) || 1
+    legacyRandom()
+    lua.lua_pushvalue(LL, lua.lua_upvalueindex(1))
+    lua.lua_pushvalue(LL, 1)
+    lua.lua_call(LL, 1, 0)
+    return 0
+  }, 1)
+  lua.lua_setfield(L, -2, sl('randomseed'))
+}
+
 export function installSandbox(L) {
-  // Fengari gives strings a Lua-style metatable with `__index = string`.
+  // The VM gives strings a Lua-style metatable with `__index = string`.
   // The official client keeps string method syntax working, but hides that
   // metatable from the global getmetatable probe. Wrap only that observation;
   // removing the metatable would break real scripts using p:gsub(...).
@@ -301,7 +351,7 @@ export function installSandbox(L) {
   lua.lua_getglobal(L, sl('string'))
   if (!lua.lua_isnil(L, -1)) {
     // The official client keeps the Lua string library, but removes all
-    // source/bytecode loading helpers.  Fengari exposes these by default;
+    // source/bytecode loading helpers. The VM exposes these by default;
     // leaving them visible makes a probe report capabilities the client does
     // not provide.
     for (const name of ['dump', 'pack', 'unpack']) {
@@ -336,6 +386,7 @@ export function installSandbox(L) {
   }
   lua.lua_getglobal(L, sl('math'))
   if (!lua.lua_isnil(L, -1)) {
+    installRandom(L)
     lua.lua_pushcfunction(L, (LL) => {
       const n = lua.lua_tonumber(LL, 1)
       lua.lua_pushboolean(LL, Number.isNaN(n))

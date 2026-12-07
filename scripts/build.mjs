@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { root, products, cleanGenerated } from './paths.mjs'
 import { distributable } from './distribution-filter.mjs'
 
-const external = ['@deepseek-ai/*', '@napi-rs/canvas', 'fengari', 'protobufjs']
+const external = ['@deepseek-ai/*', '@napi-rs/canvas', 'luanode-vm', 'protobufjs']
 // The GIA schema needs the full parser at import time. Isolate DSH bundles
 // from host-side CommonJS cache changes and protobuf dependency interop.
 const dshExternal = external.filter(name => name !== 'protobufjs')

@@ -9,7 +9,7 @@ export function packRgba(r, g, b, a = 255) {
 }
 
 export function unpackRgba(value) {
-  const v = value >>> 0
+  const v = typeof value === 'bigint' ? Number(BigInt.asUintN(32, value)) : value >>> 0
   return [(v >>> 16) & 255, (v >>> 8) & 255, v & 255, (v >>> 24) & 255]
 }
 

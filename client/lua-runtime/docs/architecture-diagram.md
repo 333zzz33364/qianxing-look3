@@ -42,7 +42,7 @@ flowchart TB
     Req["require 映射表 + 缓存"]
   end
 
-  subgraph vm["Fengari Lua 5.3"]
+  subgraph vm["LuaNode-VM Lua 5.3（64 位整数）"]
     Sandbox["沙箱：无 io/package/coroutine"]
     Bridge["userdata 桥<br/>script / game / Enum / Control"]
     Chunk["chunk → OnInit → OnEnable → OnStart"]

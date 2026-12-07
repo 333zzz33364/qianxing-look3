@@ -17,7 +17,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "fengari": "0.1.5"
+    "luanode-vm": "https://codeload.github.com/Xyraniz/LuaNode-VM/tar.gz/d62e694592498316d276fb4e5cce28dcbc66122b"
   },
   "license": "GPL-3.0-only"
 }

@@ -206,7 +206,7 @@ async function benchFlappy() {
   )
 }
 
-console.log('== A. Fengari 引擎单步吞吐（40 控件树，dt=1/30）==')
+console.log('== A. Lua VM 引擎单步吞吐（40 控件树，dt=1/30）==')
 benchEngine('空 OnUpdate', 'function OnUpdate(dt) end')
 benchEngine('桥接写 40 控件位置', LUA_MEDIUM)
 benchEngine('纯Lua 绳索物理30点x3迭代', LUA_HEAVY)

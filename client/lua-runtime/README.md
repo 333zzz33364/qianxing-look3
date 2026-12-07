@@ -16,9 +16,14 @@ rt.injectKey('KeyboardCraftspersonKey1Down')
 rt.destroy()
 ```
 
-详见 `docs/architecture.md`。
+## 文档
 
-按键监听的模拟器派发按当前同级显示层序从上到下进行；Lua 调整 sibling 顺序后，下一次按键也使用新顺序。此行为对应创作者提供的后续版本规则，新版真机待验。
+- [架构](docs/architecture.md)：VM、桥接、调度与实现位置。
+- [观察契约](docs/observed-contract.md)：文档、真机观察和模拟器策略的边界。
+
+上级：[项目文档树](../../README.md#文档树)。
+
+按键派发与 sibling 调整的规则、官方来源及未验证边界见[输入与显示层序](docs/observed-contract.md#输入与显示层序)。
 
 ```sh
 cd simulator/client/lua-runtime
