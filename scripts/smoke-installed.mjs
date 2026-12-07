@@ -45,7 +45,7 @@ applyDshPlugin({
   effect(factory) { effectFactories.push(factory) },
 })
 try {
-  const getTool = registeredTools.find(tool => tool.name === 'look3_studio_get')
+  const getTool = registeredTools.find(tool => tool.name === 'qxqy_studio_get')
   assert.equal(typeof getTool?.execute, 'function')
   assert.ok(getTool.output?.schema && typeof getTool.output.schema === 'object')
   assert.equal(typeof getTool.output.render, 'function')
@@ -81,7 +81,7 @@ try {
   assert.match((await controller.requestScreenshot()).assetWarnings[0].error, /browser playback only/)
   let skill
   registerSkill({ skills: { register(value) { skill = value } } })
-  assert.equal(skill.name, 'look3-simulator')
+  assert.equal(skill.name, 'qxqy-simulator')
   assert.ok(skill.content.length > 1000)
   assert.ok((await readdir(join(process.cwd(), 'node_modules/look3-dsh-plugin/dsh-plugin/presets/look3-wonderland-lua-builder'))).includes('preset.yml'))
 } finally { await controller.dispose() }
@@ -182,30 +182,30 @@ try {
   assert.equal(init.result.serverInfo.name, 'look3-mcp')
   assert.equal(init.result.serverInfo.version, manifests.get('look3-mcp').version)
   const tools = await request('tools/list', {})
-  for (const name of ['look3_project_save', 'look3_preview_status', 'look3_preview_open']) {
+  for (const name of ['qxqy_project_save', 'qxqy_preview_status', 'qxqy_preview_open']) {
     assert.ok(tools.result.tools.some(tool => tool.name === name), name)
   }
-  const initialPreview = await callTool('look3_preview_status')
+  const initialPreview = await callTool('qxqy_preview_status')
   assert.equal(initialPreview.status, 'connected')
   assert.equal(initialPreview.service, 'look3-web')
   assert.equal(initialPreview.version, manifests.get('look3-web').version)
   assert.equal(initialPreview.activePath, 'editor.save.json')
 
-  const { handle } = await callTool('look3_project_open', { path: 'demo.save.json' })
-  assert.equal((await callTool('look3_preview_status')).activePath, 'editor.save.json')
-  const snapshot = await callTool('look3_studio_get', { handle })
-  await callTool('look3_studio_patch', { handle, op: { op: 'renameSave', name: 'Installed MCP update', expectedRevision: snapshot.version } })
-  const saved = await callTool('look3_project_save', { handle })
+  const { handle } = await callTool('qxqy_project_open', { path: 'demo.save.json' })
+  assert.equal((await callTool('qxqy_preview_status')).activePath, 'editor.save.json')
+  const snapshot = await callTool('qxqy_studio_get', { handle })
+  await callTool('qxqy_studio_patch', { handle, op: { op: 'renameSave', name: 'Installed MCP update', expectedRevision: snapshot.version } })
+  const saved = await callTool('qxqy_project_save', { handle })
   assert.equal(saved.path, 'demo.save.json')
   assert.equal(saved.preview.status, 'not-requested')
   assert.equal(JSON.parse(await readFile(join(workspace, saved.path), 'utf8')).meta.name, 'Installed MCP update')
-  assert.ok(!(await readdir(workspace)).includes('look3-simulator.save.json'))
-  assert.equal((await callTool('look3_preview_status')).activePath, 'editor.save.json')
+  assert.ok(!(await readdir(workspace)).includes('qxqy-simulator.save.json'))
+  assert.equal((await callTool('qxqy_preview_status')).activePath, 'editor.save.json')
 
   const savePath = join(workspace, saved.path)
   const beforeBytes = await readFile(savePath)
   const beforeMtime = (await stat(savePath, { bigint: true })).mtimeNs
-  const openedPreview = await callTool('look3_preview_open', { path: saved.path })
+  const openedPreview = await callTool('qxqy_preview_open', { path: saved.path })
   assert.equal(openedPreview.status, 'opened')
   assert.equal(openedPreview.activePath, saved.path)
   assert.equal(openedPreview.name, 'Installed MCP update')
@@ -218,26 +218,26 @@ try {
   assert.equal(webPreview.lastError, '')
   assert.deepEqual(await readFile(savePath), beforeBytes)
   assert.equal((await stat(savePath, { bigint: true })).mtimeNs, beforeMtime)
-  const played = await request('tools/call', { name: 'look3_studio_play', arguments: { handle, action: 'start', args: { view: true } } })
+  const played = await request('tools/call', { name: 'qxqy_studio_play', arguments: { handle, action: 'start', args: { view: true } } })
   assert.ok(!played.result.isError, JSON.stringify(played))
-  const screenshot = await request('tools/call', { name: 'look3_studio_play_screenshot', arguments: { handle } })
+  const screenshot = await request('tools/call', { name: 'qxqy_studio_play_screenshot', arguments: { handle } })
   assert.ok(screenshot.result.content.some(item => item.type === 'image'))
 
-  const second = (await callTool('look3_project_open', { path: saved.path })).handle
-  const beforeRename = await callTool('look3_studio_get', { handle: second })
-  await callTool('look3_studio_patch', { handle: second, op: { op: 'renameSave', name: '安装包另一会话草稿', expectedRevision: beforeRename.version } })
+  const second = (await callTool('qxqy_project_open', { path: saved.path })).handle
+  const beforeRename = await callTool('qxqy_studio_get', { handle: second })
+  await callTool('qxqy_studio_patch', { handle: second, op: { op: 'renameSave', name: '安装包另一会话草稿', expectedRevision: beforeRename.version } })
   const diskBeforeRename = await readFile(savePath)
-  await callTool('look3_studio_load', { handle, operation: 'rename-archive', path: saved.path, name: 'installed-renamed.save.json', expectedRevision: (await callTool('look3_studio_get', { handle })).version })
-  const remapped = await callTool('look3_studio_get', { handle: second })
+  await callTool('qxqy_studio_load', { handle, operation: 'rename-archive', path: saved.path, name: 'installed-renamed.save.json', expectedRevision: (await callTool('qxqy_studio_get', { handle })).version })
+  const remapped = await callTool('qxqy_studio_get', { handle: second })
   assert.equal(remapped.storage.path, 'installed-renamed.save.json')
   assert.equal(remapped.save.name, '安装包另一会话草稿')
   assert.deepEqual(await readFile(join(workspace, remapped.storage.path)), diskBeforeRename)
-  const staleSave = await request('tools/call', { name: 'look3_project_save', arguments: { handle: second, path: saved.path } })
+  const staleSave = await request('tools/call', { name: 'qxqy_project_save', arguments: { handle: second, path: saved.path } })
   assert.equal(staleSave.result.isError, true)
-  const aliasSave = await request('tools/call', { name: 'look3_project_save', arguments: { handle: second, path: process.platform === 'win32' ? saved.path.toUpperCase() : `./${saved.path}` } })
+  const aliasSave = await request('tools/call', { name: 'qxqy_project_save', arguments: { handle: second, path: process.platform === 'win32' ? saved.path.toUpperCase() : `./${saved.path}` } })
   assert.equal(aliasSave.result.isError, true)
   assert.equal(await stat(savePath).catch(error => { if (error.code === 'ENOENT') return null; throw error }), null)
-  await callTool('look3_project_save', { handle: second })
+  await callTool('qxqy_project_save', { handle: second })
   assert.equal(JSON.parse(await readFile(join(workspace, remapped.storage.path), 'utf8')).meta.name, '安装包另一会话草稿')
   const externalEdit = async (action, body = {}) => (await (await fetch(`${previewApp.url}/editor/api/${action}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'rename-peer', ...body }),
@@ -245,7 +245,7 @@ try {
   assert.equal((await externalEdit('load-archive', { path: remapped.storage.path })).ok, true)
   const peerSnapshot = (await externalEdit('get')).value
   assert.equal((await externalEdit('archive-manage', { operation: 'rename-archive', path: remapped.storage.path, name: 'externally-renamed.save.json', expectedRevision: peerSnapshot.version })).ok, true)
-  const movedSave = await request('tools/call', { name: 'look3_project_save', arguments: { handle: second } })
+  const movedSave = await request('tools/call', { name: 'qxqy_project_save', arguments: { handle: second } })
   assert.equal(movedSave.result.isError, true, 'a separate Web process rename must invalidate the old MCP save binding')
   assert.equal(await stat(join(workspace, remapped.storage.path)).catch(error => { if (error.code === 'ENOENT') return null; throw error }), null)
 } finally {

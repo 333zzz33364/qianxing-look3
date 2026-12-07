@@ -11,7 +11,7 @@ node mcp/dist/index.js --workspace ./look2-workspace
 
 预构建包从项目根 `release/manifest.json` 查找后本地安装，命令为 `look3-mcp --workspace <工作区>`；当前没有公开 npm 安装渠道。
 
-主要工具：`look3_project_open/save`、`look3_studio_get/patch/transaction/history/template`、`look3_animation_set/export`，以及试玩、输入、截图、日志和自动化用例工具。事务与历史传入最新 expectedRevision；动画状态、控件和资源共用撤销栈。导出支持站点 JSON、Timeline Data/Lib、PrimitiveData/Lib、SVG/CSS、GIA 和完整存档。
+主要工具：`qxqy_project_open/save`、`qxqy_studio_get/patch/transaction/history/template`、`qxqy_animation_set/export`，以及试玩、输入、截图、日志和自动化用例工具。事务与历史传入最新 expectedRevision；动画状态、控件和资源共用撤销栈。导出支持站点 JSON、Timeline Data/Lib、PrimitiveData/Lib、SVG/CSS、GIA 和完整存档。
 
 MCP 与 Web 可指向同一工作区，Web `/` 可观察已保存工程。各客户端草稿独立，写盘前检查文件变化；同一路径发生冲突时加载新文件后重试。正式保存与导出不会自动启动游戏试玩。
 

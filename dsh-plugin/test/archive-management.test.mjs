@@ -14,9 +14,9 @@ test('DSH routes workspace management, remaps bound sessions and exposes archive
     get(name) { if (name === 'sessions') return { get: () => ({ header: { cwd: workspace } }) } },
   })
   t.after(async () => { for (const cleanup of cleanups.reverse()) await cleanup(); rmSync(workspace, { recursive: true, force: true }) })
-  const api = routes.find(route => route.path === '/look3-simulator/api')
+  const api = routes.find(route => route.path === '/qxqy-simulator/api')
   const call = (sessionId, action, data = {}) => new Promise(resolve => {
-    const request = { method: 'POST', url: `/look3-simulator/api/${action}`,
+    const request = { method: 'POST', url: `/qxqy-simulator/api/${action}`,
       once() { return request }, destroy() {},
       on(event, listener) {
         if (event === 'data') queueMicrotask(() => listener(Buffer.from(JSON.stringify({ sessionId, ...data }))))
@@ -39,7 +39,7 @@ test('DSH routes workspace management, remaps bound sessions and exposes archive
   assert.deepEqual(readFileSync(join(workspace, '工作区/项目/b.json')), bytes)
   assert.equal((await call('b', 'save', { path: '工作区/项目/a.json', expectedRevision: (await get('b')).version })).ok, false)
   assert.equal(existsSync(join(workspace, '工作区/项目/a.json')), false)
-  const loadTool = tools.find(tool => tool.name === 'look3_studio_load')
+  const loadTool = tools.find(tool => tool.name === 'qxqy_studio_load')
   const toolResult = await loadTool.execute({ operation: 'rename-workspace', path: '工作区/项目', name: '新项目', expectedRevision: (await get('a')).version }, { agent: { id: 'a', session: { header: { cwd: workspace } } } })
   assert.equal(toolResult.path, '工作区/新项目')
   assert.equal((await get('b')).storage.path, '工作区/新项目/b.json')

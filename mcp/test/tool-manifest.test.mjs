@@ -9,7 +9,7 @@ import { TOOLS, TOOL_NAMES } from '../tools.mjs'
 test('manifest: every tool name is unique, prefixed and backed by an object schema', () => {
   assert.equal(new Set(TOOL_NAMES).size, TOOL_NAMES.length, '工具名不能重复')
   for (const tool of TOOLS) {
-    assert.match(tool.name, /^look3_[a-z0-9_]+$/, `${tool.name} 前缀或字符不合规`)
+    assert.match(tool.name, /^qxqy_[a-z0-9_]+$/, `${tool.name} 前缀或字符不合规`)
     assert.equal(typeof tool.description, 'string')
     assert.ok(tool.description.trim().length > 10, `${tool.name} 缺少说明`)
     assert.equal(tool.inputSchema?.type, 'object', `${tool.name} 的 inputSchema 必须是对象`)
@@ -20,6 +20,6 @@ test('manifest: every tool name is unique, prefixed and backed by an object sche
 test('manifest: names keep declaration order and the exported list matches the array', () => {
   assert.deepEqual(TOOL_NAMES, TOOLS.map((tool) => tool.name))
   // 工具清单是 MCP 对外接口，顺序变化会让客户端的工具位次漂移，这里钉住首尾。
-  assert.equal(TOOL_NAMES[0], 'look3_script_sync')
-  assert.equal(TOOL_NAMES.at(-1), 'look3_preview_open')
+  assert.equal(TOOL_NAMES[0], 'qxqy_script_sync')
+  assert.equal(TOOL_NAMES.at(-1), 'qxqy_preview_open')
 })

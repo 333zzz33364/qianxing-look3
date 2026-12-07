@@ -58,7 +58,7 @@ export function apply(ctx, config) {
         assert.match(skill.content, /PREFLIGHT/)
         assert.equal(skill.resourceBase.kind, 'directory')
         assert.match(await readFile(join(skill.resourceBase.path, 'references/workflow.md'), 'utf8'), /PREFLIGHT/)
-        for (const name of ['list_agents', 'send_message', 'subagent', 'look3_studio_get']) {
+        for (const name of ['list_agents', 'send_message', 'subagent', 'qxqy_studio_get']) {
           assert.equal(ctx.tools.schemas(lease.key).filter(tool => tool.name === name).length, 1, `${name} is available exactly once in the preset`)
         }
       } finally { await lease[Symbol.asyncDispose]() }
@@ -67,16 +67,16 @@ export function apply(ctx, config) {
       owned = await ctx.agents.create({ sessionId, meta: { cwd: config.workspace, agentPreset: presetId }, agentOptions, setup })
       agent = owned.agent
       assert.equal(agent.id, sessionId)
-      assert.ok(await ctx.skills.get('look3-simulator'))
+      assert.ok(await ctx.skills.get('qxqy-simulator'))
       checks.push('compatibility-preset-skill')
       assert.equal(ctx.tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
-      const before = (await call('look3_studio_get')).value
+      const before = (await call('qxqy_studio_get')).value
       assert.equal(before.workspace.path, config.workspace)
-      await call('look3_studio_patch', { op: { op: 'set', id: 'n2', key: 'text', value: 'Harness 0.2', expectedRevision: before.version } })
-      assert.ok((await call('look3_studio_ui_screenshot')).content.some(block => block.type === 'image'))
-      assert.equal((await call('look3_studio_play', { action: 'start' })).value.running, true)
-      assert.ok((await call('look3_studio_play_screenshot')).content.some(block => block.type === 'image'))
-      await call('look3_studio_play', { action: 'stop' })
+      await call('qxqy_studio_patch', { op: { op: 'set', id: 'n2', key: 'text', value: 'Harness 0.2', expectedRevision: before.version } })
+      assert.ok((await call('qxqy_studio_ui_screenshot')).content.some(block => block.type === 'image'))
+      assert.equal((await call('qxqy_studio_play', { action: 'start' })).value.running, true)
+      assert.ok((await call('qxqy_studio_play_screenshot')).content.some(block => block.type === 'image'))
+      await call('qxqy_studio_play', { action: 'stop' })
       checks.push('tools-worker-png')
       const url = `http://127.0.0.1:${ctx.webServer.port}`
       // Newer Hosts protect plugin routes too: forward the caller's session
@@ -86,7 +86,7 @@ export function apply(ctx, config) {
         signal: AbortSignal.timeout(10_000),
       })
       const api = async (action, body) => {
-        const result = await localFetch(`/look3-simulator/api/${action}`, {
+        const result = await localFetch(`/qxqy-simulator/api/${action}`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ sessionId, ...body }),
         })
@@ -100,9 +100,9 @@ export function apply(ctx, config) {
       const restored = await api('import', { format: 'gia', data: gia.data, filename: 'harness-roundtrip.gia' })
       assert.ok(restored.snapshot.tree.length > 0)
       // This starts the installed bundle's actual Worker after a GIA import.
-      assert.equal((await call('look3_studio_play', { action: 'start' })).value.running, true)
-      assert.ok((await call('look3_studio_play_screenshot')).content.some(block => block.type === 'image'))
-      await call('look3_studio_play', { action: 'stop' })
+      assert.equal((await call('qxqy_studio_play', { action: 'start' })).value.running, true)
+      assert.ok((await call('qxqy_studio_play_screenshot')).content.some(block => block.type === 'image'))
+      await call('qxqy_studio_play', { action: 'stop' })
       checks.push('http-gia-roundtrip-installed-worker')
       const beforeFontSettings = await api('get', {})
       const settingsResponse = await localFetch('/qxqy-font/settings')
@@ -120,7 +120,7 @@ export function apply(ctx, config) {
       assert.equal(JSON.parse(await readFile(process.env.QXQY_FONT_CONFIG_PATH, 'utf8')).scope, 'game')
       assert.equal((await api('get', {})).version, beforeFontSettings.version, 'font settings must not edit the project')
       checks.push('font-settings-persistence-without-project-edit')
-      for (const path of ['/look3-simulator/play', '/look3-simulator/play-renderer.js']) {
+      for (const path of ['/qxqy-simulator/play', '/qxqy-simulator/play-renderer.js']) {
         assert.equal((await localFetch(path)).status, 200, path)
       }
       const snapshot = await api('get', {})
@@ -132,14 +132,14 @@ export function apply(ctx, config) {
       for (let cycle = 0; cycle < 2; cycle++) {
         // A live Worker and all routes must be disposed before this activation
         // is replaced. Previously the very first restart hit duplicate prefix.
-        await call('look3_studio_play', { action: 'start' })
+        await call('qxqy_studio_play', { action: 'start' })
         await owners[0].restart()
         assert.equal(ctx.tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
-        const beforeRestartEdit = (await call('look3_studio_get')).value
-        await call('look3_studio_patch', { op: { op: 'renameSave', name: `restart-${cycle}`, expectedRevision: beforeRestartEdit.version } })
+        const beforeRestartEdit = (await call('qxqy_studio_get')).value
+        await call('qxqy_studio_patch', { op: { op: 'renameSave', name: `restart-${cycle}`, expectedRevision: beforeRestartEdit.version } })
         const reloaded = await api('get', {})
         assert.equal(reloaded.save.name, `restart-${cycle}`, 'HTTP and tools must share the new registry')
-        for (const path of ['/look3-simulator/play', '/look3-simulator/play-renderer.js']) {
+        for (const path of ['/qxqy-simulator/play', '/qxqy-simulator/play-renderer.js']) {
           assert.equal((await localFetch(path)).status, 200, path)
         }
       }

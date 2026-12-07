@@ -48,32 +48,32 @@ export async function smokeDshTools(workspace) {
     return result
   }
   try {
-    // 16 = 原来那 14 个 + look3_gil_inspect + look3_gil_export。这个数字是「真的装进宿主后注册了几个」，
+    // 16 = 原来那 14 个 + qxqy_gil_inspect + qxqy_gil_export。这个数字是「真的装进宿主后注册了几个」，
     // 写小了会让四组包冒烟全部红在这一步；源码套件只看得到单元断言，抓不到它。
     assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
-    const before = (await call('look3_studio_get')).value
+    const before = (await call('qxqy_studio_get')).value
     assert.equal(before.workspace.path, workspace)
-    await call('look3_studio_patch', { op: { op: 'renameSave', name: 'Tool pipeline', expectedRevision: before.version } })
-    assert.equal((await call('look3_studio_get')).value.save.name, 'Tool pipeline')
-    assert.equal((await call('look3_studio_get', {}, { ...agent, id: 'other-session' })).value.save.name, '未命名存档')
-    await call('look3_studio_patch', { op: { op: 'set', id: 'n2', key: 'text', value: 'Tool pipeline', expectedRevision: (await call('look3_studio_get')).value.version } })
+    await call('qxqy_studio_patch', { op: { op: 'renameSave', name: 'Tool pipeline', expectedRevision: before.version } })
+    assert.equal((await call('qxqy_studio_get')).value.save.name, 'Tool pipeline')
+    assert.equal((await call('qxqy_studio_get', {}, { ...agent, id: 'other-session' })).value.save.name, '未命名存档')
+    await call('qxqy_studio_patch', { op: { op: 'set', id: 'n2', key: 'text', value: 'Tool pipeline', expectedRevision: (await call('qxqy_studio_get')).value.version } })
     // Preserve the legacy string-json input form too.
-    await call('look3_studio_patch', { op: JSON.stringify({ op: 'renameSave', name: 'String input' }) })
-    await call('look3_script_sync', { action: 'status' })
-    assert.ok((await call('look3_studio_load')).value.archives.length > 0)
-    assert.ok((await call('look3_studio_ui_screenshot')).content.some(block => block.type === 'image'))
-    assert.equal((await call('look3_studio_play', { action: 'start' })).value.running, true)
-    await call('look3_studio_play', { action: 'step', args: { dt: 1 / 30 } })
-    assert.ok((await call('look3_studio_play_screenshot')).content.some(block => block.type === 'image'))
-    await call('look3_studio_play', { action: 'stop' })
-    const stale = await execute('look3_studio_patch', { op: { op: 'set', id: 'n2', key: 'text', value: 'stale', expectedRevision: before.version } }, agent, 5_000)
+    await call('qxqy_studio_patch', { op: JSON.stringify({ op: 'renameSave', name: 'String input' }) })
+    await call('qxqy_script_sync', { action: 'status' })
+    assert.ok((await call('qxqy_studio_load')).value.archives.length > 0)
+    assert.ok((await call('qxqy_studio_ui_screenshot')).content.some(block => block.type === 'image'))
+    assert.equal((await call('qxqy_studio_play', { action: 'start' })).value.running, true)
+    await call('qxqy_studio_play', { action: 'step', args: { dt: 1 / 30 } })
+    assert.ok((await call('qxqy_studio_play_screenshot')).content.some(block => block.type === 'image'))
+    await call('qxqy_studio_play', { action: 'stop' })
+    const stale = await execute('qxqy_studio_patch', { op: { op: 'set', id: 'n2', key: 'text', value: 'stale', expectedRevision: before.version } }, agent, 5_000)
     assert.equal(stale.isError, true)
     assert.match(JSON.stringify(stale), /revision conflict/)
     for (let cycle = 0; cycle < 2; cycle++) {
       await owner.restart()
       assert.equal(routes.size, registeredRouteCount)
       assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
-      assert.equal((await call('look3_studio_get')).value.save.name, '未命名存档')
+      assert.equal((await call('qxqy_studio_get')).value.save.name, '未命名存档')
     }
   } finally {
     await owner.dispose()

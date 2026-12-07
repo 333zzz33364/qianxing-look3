@@ -2,7 +2,7 @@
 //
 // 与 export.js 的分工：那边只算「该写哪些字段」，这边负责落盘前的护栏——
 // 不覆盖源档、目标已存在要显式 force、写完用自家解析器复核头尾。
-// Web 的 gil-export 动作与 MCP/DSH 的 look3_gil_export 都走这里，避免三处各写一遍护栏。
+// Web 的 gil-export 动作与 MCP/DSH 的 qxqy_gil_export 都走这里，避免三处各写一遍护栏。
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'

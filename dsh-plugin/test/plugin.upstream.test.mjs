@@ -349,32 +349,32 @@ test('plugin registers screenshot capture, API and standalone Pixi play routes, 
   t.after(() => Promise.all(effects.map(dispose => dispose?.())))
   apply(ctx)
   assert.deepEqual(tools.map((tool) => tool.name), [
-    'look3_studio_transaction',
-    'look3_studio_history',
-    'look3_studio_template',
-    'look3_animation_set',
-    'look3_animation_export',
-    'look3_studio_export',
-    'look3_script_sync',
-    'look3_studio_get',
-    'look3_studio_play_screenshot',
-    'look3_gia_inspect',
-    'look3_gil_inspect',
-    'look3_gil_export',
-    'look3_studio_ui_screenshot',
-    'look3_studio_patch',
-    'look3_studio_play',
-    'look3_studio_load',
+    'qxqy_studio_transaction',
+    'qxqy_studio_history',
+    'qxqy_studio_template',
+    'qxqy_animation_set',
+    'qxqy_animation_export',
+    'qxqy_studio_export',
+    'qxqy_script_sync',
+    'qxqy_studio_get',
+    'qxqy_studio_play_screenshot',
+    'qxqy_gia_inspect',
+    'qxqy_gil_inspect',
+    'qxqy_gil_export',
+    'qxqy_studio_ui_screenshot',
+    'qxqy_studio_patch',
+    'qxqy_studio_play',
+    'qxqy_studio_load',
   ])
-  assert.equal(routes[0].path, '/look3-simulator/api')
-  assert.equal(routes[1].path, '/look3-simulator/play')
-  assert.equal(routes[2].path, '/look3-simulator/play-renderer.js')
+  assert.equal(routes[0].path, '/qxqy-simulator/api')
+  assert.equal(routes[1].path, '/qxqy-simulator/play')
+  assert.equal(routes[2].path, '/qxqy-simulator/play-renderer.js')
   assert.deepEqual(routes.map(route => `${route.kind} ${route.path}`).sort(), [
-    'prefix /look3-simulator/api',
-    'prefix /look3-simulator/play',
-    'exact /look3-simulator/play-renderer.js',
-    'prefix /look3-simulator/look2-fit-worker.js',
-    'prefix /look3-simulator/look2-psd-worker.js',
+    'prefix /qxqy-simulator/api',
+    'prefix /qxqy-simulator/play',
+    'exact /qxqy-simulator/play-renderer.js',
+    'prefix /qxqy-simulator/look2-fit-worker.js',
+    'prefix /qxqy-simulator/look2-psd-worker.js',
     'prefix /look2-assets/',
     'prefix /qxqy-assets',
     'prefix /qxqy-audio',
@@ -389,7 +389,7 @@ test('plugin registers screenshot capture, API and standalone Pixi play routes, 
     setHeader(name, value) { headers[name] = value },
     end(value) { body = value || '' },
   }
-  routes[1].handler({ method: 'GET', url: '/look3-simulator/play' }, response)
+  routes[1].handler({ method: 'GET', url: '/qxqy-simulator/play' }, response)
   assert.equal(response.statusCode, 200)
   assert.match(headers['content-type'], /text\/html/)
   assert.match(body, /千星沙箱 · 独立试玩/)
@@ -427,7 +427,7 @@ test('plugin registers screenshot capture, API and standalone Pixi play routes, 
   assert.doesNotThrow(() => new Function(body.slice(scriptStart, scriptEnd).replace(/^\s*import[^\n]+\n/, '')))
   const rendererHeaders = {}
   let rendererBody = ''
-  routes[2].handler({ method: 'GET', url: '/look3-simulator/play-renderer.js' }, {
+  routes[2].handler({ method: 'GET', url: '/qxqy-simulator/play-renderer.js' }, {
     statusCode: 0,
     setHeader(name, value) { rendererHeaders[name] = value },
     end(value) { rendererBody = value || '' },
@@ -502,11 +502,11 @@ test('editor HTTP get binds the live session cwd instead of the host startup dir
   }
   t.after(() => Promise.all(effects.map(dispose => dispose?.())))
   apply(ctx)
-  const api = routes.find((route) => route.path === '/look3-simulator/api')
+  const api = routes.find((route) => route.path === '/qxqy-simulator/api')
   const chunks = [Buffer.from(JSON.stringify({ sessionId: 'sess-http' }))]
   const request = {
     method: 'POST',
-    url: '/look3-simulator/api/get',
+    url: '/qxqy-simulator/api/get',
     on(event, listener) {
       if (event === 'data') queueMicrotask(() => listener(chunks[0]))
       if (event === 'end') queueMicrotask(() => listener())

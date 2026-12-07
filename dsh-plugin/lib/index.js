@@ -19,12 +19,12 @@ import { resolveWorkspaceFile, resolveWorkspaceOutput } from 'qxqy-studio/host/w
 import { createUpdateChecker } from '../../studio/host/updates.js'
 import { localLanguageRequest, systemLanguage } from '../../studio/host/system-language.js'
 
-export const name = 'look3-simulator'
+export const name = 'qxqy-simulator'
 export const inject = ['tools', 'webServer']
 
-const API_PREFIX = '/look3-simulator/api'
-const PLAY_PATH = '/look3-simulator/play'
-const PLAY_RENDERER_PATH = '/look3-simulator/play-renderer.js'
+const API_PREFIX = '/qxqy-simulator/api'
+const PLAY_PATH = '/qxqy-simulator/play'
+const PLAY_RENDERER_PATH = '/qxqy-simulator/play-renderer.js'
 // Pixel-art-heavy QXQY saves can exceed 2 MiB before base64 transport.
 // Keep the local import endpoint comfortably above the current paper-theater bundle.
 const MAX_BODY_BYTES = 64 * 1024 * 1024
@@ -248,7 +248,7 @@ function registerRoute(ctx, route) {
   // Unlike tools.register(), webServer.register() returns a plain disposer.
   // Own it in this activation so restart, dependency reload and failed startup
   // all remove the old handler before registering a new session registry.
-  return ctx.effect(() => ctx.webServer.register(route), `look3-simulator: ${route.kind} ${route.path}`)
+  return ctx.effect(() => ctx.webServer.register(route), `qxqy-simulator: ${route.kind} ${route.path}`)
 }
 
 function registerPlayPage(ctx) {
@@ -325,9 +325,9 @@ function readBody(request) {
 
 function registerTools(ctx, registry) {
   for (const [name, description, action] of [
-    ['look3_studio_transaction', '原子修改控件、动画和素材，失败回滚且只产生一个撤销记录。', 'transaction'],
-    ['look3_studio_history', '读取、撤销、重做或恢复工程操作记录。', 'history'],
-    ['look3_studio_template', '导入、管理或实例化客户端控件模板，索引与游戏配置一致。', 'template'],
+    ['qxqy_studio_transaction', '原子修改控件、动画和素材，失败回滚且只产生一个撤销记录。', 'transaction'],
+    ['qxqy_studio_history', '读取、撤销、重做或恢复工程操作记录。', 'history'],
+    ['qxqy_studio_template', '导入、管理或实例化客户端控件模板，索引与游戏配置一致。', 'template'],
   ]) ctx.tools.register(defineTool({
     name, description,
     parameters: { args: { type: 'json', description: '操作参数；修改时必须含 expectedRevision。', required: true } },
@@ -339,8 +339,8 @@ function registerTools(ctx, registry) {
     },
   }))
   ctx.tools.register(defineTool({
-    name: 'look3_animation_set',
-    description: '提交 look2.0 动画状态。先用 look3_studio_get 读取 look2 与 revision，修改后整体提交。',
+    name: 'qxqy_animation_set',
+    description: '提交 look2.0 动画状态。先用 qxqy_studio_get 读取 look2 与 revision，修改后整体提交。',
     parameters: {
       state: { type: 'json', description: '完整的 look2 状态', required: true },
       expectedRevision: { type: 'number', description: '当前工程 revision', required: true },
@@ -355,7 +355,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_animation_export',
+    name: 'qxqy_animation_export',
     description: '导出参考站点 JSON、Timeline Data、可挂载的动画播放 Lua、含动画脚本的客户端 GIA 或完整 Look 存档，返回 base64 文件内容。',
     parameters: {
       format: { type: 'string', enum: ['site-json', 'timeline-data', 'timeline-lib', 'animation-lua', 'primitive-data', 'primitive-lib', 'primitive-svg', 'primitive-css', 'gia', 'save'], required: true },
@@ -370,7 +370,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_studio_export',
+    name: 'qxqy_studio_export',
     description: '导出 GIA/JSON/Lua。list 列出客户端控件与 revision；preview 传 controlIds 预览子树；export 默认 gia-partial（部分组合）。父子同时选自动去重，子控件只在副本中提升为模板。includeScripts 默认 true（挂载脚本和未挂载模块）。支持原有 format/assetType；path 可选，写入工作区新文件，不覆盖；省略返回 base64。',
     parameters: {
       action: { type: 'string', enum: ['list', 'preview', 'export'], required: true },
@@ -386,7 +386,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_script_sync',
+    name: 'qxqy_script_sync',
     description: '实机 Lua 目录复制同步：discover/status/configure/preview。configure 的 args 包含 config(version:1, workspaceDir, clientImportRoot, clientSubdir) 和 expectedRevision；配置随完整存档保存。preview 只检查差异，复制必须由用户在 Lua 脚本页面检查并确认。',
     parameters: { action: { type: 'string', enum: ['discover', 'status', 'configure', 'preview'], required: true }, args: { type: 'json' } },
     output: { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }] },
@@ -395,7 +395,7 @@ function registerTools(ctx, registry) {
     async execute(args, exec) { return registry.get(toolSessionId(exec), sessionWorkspace(exec)).scriptSyncAction(args.action, jsonParam(args.args) || {}) },
   }))
   ctx.tools.register(defineTool({
-    name: 'look3_studio_get',
+    name: 'qxqy_studio_get',
     description: '读取当前 DeepSeek Harness 会话的千星 UI 编辑器无损 JSON 快照。',
     parameters: {},
     output: {
@@ -410,8 +410,8 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_studio_play_screenshot',
-    description: '获取当前试玩 Runtime 画面的 PNG。Host 与独立试玩页共用 Runtime scene 树（同级先出现的子节点在上）再画成 PNG，不需要打开试玩页或切换标签。仅在需要观察运行时画面、动画或交互结果时调用；若要看编辑器舞台，请改用 look3_studio_ui_screenshot。不会步进时间，也不替代 get {inspect:true} 的结构化断言。',
+    name: 'qxqy_studio_play_screenshot',
+    description: '获取当前试玩 Runtime 画面的 PNG。Host 与独立试玩页共用 Runtime scene 树（同级先出现的子节点在上）再画成 PNG，不需要打开试玩页或切换标签。仅在需要观察运行时画面、动画或交互结果时调用；若要看编辑器舞台，请改用 qxqy_studio_ui_screenshot。不会步进时间，也不替代 get {inspect:true} 的结构化断言。',
     parameters: {
       maskContour: { type: 'boolean', description: '可选：本次截图临时覆盖「遮罩覆盖规则」（true=透明轮廓，false=几何矩形）；省略时使用本机设置。用来对比同一画面的两种规则。' },
     },
@@ -453,7 +453,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_gia_inspect',
+    name: 'qxqy_gia_inspect',
     description: '只读检查工作区内的 GIA 资产，不导入也不改存档：信封与 Root 元数据、每个 GraphUnit 的 which/类型/GUID/脚本信息、未知单元、GUID 号段与 filePath 校验结果。用于判断节点图导出器等其他工具的产物结构，以及导入是否会丢弃未知单元。',
     parameters: {
       path: { type: 'string', required: true, description: '工作区内相对路径的 .gia 文件。' },
@@ -479,7 +479,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_gil_inspect',
+    name: 'qxqy_gil_inspect',
     description: '只读打开工作区内的千星存档（.gil / .gia / .gir / .gip / .gic），不导入也不改存档：容器头尾校验、关卡名与段清单、界面控件树（段 9）、场景实体与模板（段 4/5/27）、节点图清单（段 10）、客户端脚本表（段 50）。写回未实现。不需要工程句柄。',
     parameters: {
       path: { type: 'string', required: true, description: '工作区内相对路径的存档文件。' },
@@ -519,8 +519,8 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_gil_export',
-    description: '先用 look3_studio_load 打开 .gil 预览 JSON。编辑后将改动另存为 .gil，保留源档。支持关卡名、控件名、文本框文案与字号、四平台布局（锚点、偏移、枢轴、尺寸、缩放、Z 轴旋转）、图片 ARGB 颜色，以及用已知静态图库编号替换原图的静态直接编号。X/Y 轴倾转、增删控件、跨来源换图或替换动态图片引用会阻止整次导出并返回原因。Z 轴旋转、改色和换图已通过本地回读，仍待千星编辑器导入验证。',
+    name: 'qxqy_gil_export',
+    description: '先用 qxqy_studio_load 打开 .gil 预览 JSON。编辑后将改动另存为 .gil，保留源档。支持关卡名、控件名、文本框文案与字号、四平台布局（锚点、偏移、枢轴、尺寸、缩放、Z 轴旋转）、图片 ARGB 颜色，以及用已知静态图库编号替换原图的静态直接编号。X/Y 轴倾转、增删控件、跨来源换图或替换动态图片引用会阻止整次导出并返回原因。Z 轴旋转、改色和换图已通过本地回读，仍待千星编辑器导入验证。',
     parameters: {
       source: { type: 'string', description: '可选：工作区内相对路径的源 .gil；省略时用工程 meta.sourceFile（预览时记下的源档）。' },
       out: { type: 'string', description: '可选：工作区内相对路径的输出文件；省略时落 导出/<名字>-写回.gil，同名自动递增。' },
@@ -545,7 +545,7 @@ function registerTools(ctx, registry) {
       const state = registry.get(toolSessionId(exec), workspace).get()
       const source = String(args.source || state.meta?.sourceFile || '').trim()
       if (!/\.gil$/i.test(source)) {
-        throw new Error('当前工程不是从 .gil 预览打开的（meta.sourceFile 不是 .gil）；先用 look3_studio_load 打开 xxx.gil预览.json，或用 source 指定源 .gil')
+        throw new Error('当前工程不是从 .gil 预览打开的（meta.sourceFile 不是 .gil）；先用 qxqy_studio_load 打开 xxx.gil预览.json，或用 source 指定源 .gil')
       }
       const saveName = String(state.save?.name || '')
       const projectName = saveName && saveName !== DEFAULT_SAVE_NAME ? saveName : ''
@@ -559,8 +559,8 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_studio_ui_screenshot',
-    description: '获取当前编辑器舞台的 PNG。Host 根据 boxes 在进程内渲染，不需要打开或保持“模拟器”标签。用于检查静态 UI 布局、选中项和控件图元；不含完整 Chrome DOM 工具栏/检视器。若要看 Lua Runtime 试玩画面，请改用 look3_studio_play_screenshot。',
+    name: 'qxqy_studio_ui_screenshot',
+    description: '获取当前编辑器舞台的 PNG。Host 根据 boxes 在进程内渲染，不需要打开或保持“模拟器”标签。用于检查静态 UI 布局、选中项和控件图元；不含完整 Chrome DOM 工具栏/检视器。若要看 Lua Runtime 试玩画面，请改用 qxqy_studio_play_screenshot。',
     parameters: {},
     output: {
       schema: { type: 'json' },
@@ -601,7 +601,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_studio_patch',
+    name: 'qxqy_studio_patch',
     description: '修改当前会话的千星 UI 工程。op 必须携带 expectedRevision。控件索引用 setControlGuid（id、guid），支持服务端客户端控件容器、客户端控件及模板；必须根据快照 controlGuidChanges 更新存档 Lua source 和相关源文件的索引引用并核对，完成后用 acknowledgeControlGuidChanges（changeIds）确认，禁止盲目替换全部同值数字。',
     parameters: {
       op: { type: 'json', required: true, description: '编辑器 patch 对象。' },
@@ -620,7 +620,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_studio_play',
+    name: 'qxqy_studio_play',
     description: '控制当前会话的千星 UI 试玩 Worker：启动、步进、输入、暂停、停止、多设备画布切换、多人视角、服务端变量/信号，以及录制回放用例。start 可用 args.asset 选择 server 完整界面或 client 模板；templateRootId 仅用于 client，animationId 可指定客户端模板实例的启动动画；expectedRevision 可选且传入时须与当前工程 revision 一致。工具启动默认关闭浏览器音效；用户可在试玩页打开，或 start/device 传 muteAudio:false。',
     parameters: {
       action: {
@@ -646,7 +646,7 @@ function registerTools(ctx, registry) {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'look3_studio_load',
+    name: 'qxqy_studio_load',
     description: '列出工作区存档与子工作区或加载相对路径。operation 可显式创建/改名子工作区、改名存档文件，需 expectedRevision；改名保留未保存草稿且拒绝覆盖。',
     parameters: {
       path: { type: 'string', description: '工作区内相对路径，例如 workspace/flappy-fish/flappy-fish.save.json。省略则只列出可拉取存档。' },
@@ -749,15 +749,15 @@ export function apply(ctx) {
   localFont()
   const registry = createRegistry()
   // Install cleanup before registration can throw, and let Cordis await workers.
-  ctx.effect(() => () => registry.dispose(), 'look3-simulator: dispose sessions')
+  ctx.effect(() => () => registry.dispose(), 'qxqy-simulator: dispose sessions')
   registerTools(ctx, registry)
   registerApi(ctx, registry)
   registerPlayPage(ctx)
   registerPlayRenderer(ctx)
   for (const worker of ['look2-fit-worker', 'look2-psd-worker']) registerRoute(ctx, {
-    kind: 'prefix', path: `/look3-simulator/${worker}.js`,
+    kind: 'prefix', path: `/qxqy-simulator/${worker}.js`,
     handler(request, response) {
-      if (request.method !== 'GET' || new URL(request.url, 'http://localhost').pathname !== `/look3-simulator/${worker}.js`) { response.statusCode = 404; response.end(); return }
+      if (request.method !== 'GET' || new URL(request.url, 'http://localhost').pathname !== `/qxqy-simulator/${worker}.js`) { response.statusCode = 404; response.end(); return }
       const hit = [new URL(`../dist/${worker}.js`, import.meta.url), new URL(`./${worker}.js`, import.meta.url)].find(url => existsSync(url))
       if (!hit) { response.statusCode = 503; response.end('Build the image workers first'); return }
       response.setHeader('content-type', 'text/javascript; charset=utf-8')

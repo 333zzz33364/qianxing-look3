@@ -53,7 +53,7 @@ test('DSH absolute-path load remembers the relative path for subsequent default 
   assert.equal(controller.saveArchive().path, 'nested/a.save.json')
   assert.equal(JSON.parse(readFileSync(absolute, 'utf8')).meta.name, 'Updated A')
   assert.equal(JSON.parse(readFileSync(join(workspace, 'b.save.json'), 'utf8')).meta.name, 'Separate B')
-  assert.equal(existsSync(join(workspace, 'look3-simulator.save.json')), false)
+  assert.equal(existsSync(join(workspace, 'qxqy-simulator.save.json')), false)
   assert.equal(resolveWorkspaceArchive(workspace, absolute), absolute)
   assert.throws(() => resolveWorkspaceArchive(workspace, '../outside.json'), /存档路径必须位于当前工作区内/)
 })

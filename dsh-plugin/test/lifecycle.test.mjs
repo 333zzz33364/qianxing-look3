@@ -7,34 +7,34 @@ import { ToolRuntime } from '@deepseek-ai/dsh-tools'
 import * as plugin from '../lib/index.js'
 
 const routeKeys = [
-  'prefix /look3-simulator/api',
-  'prefix /look3-simulator/play',
-  'exact /look3-simulator/play-renderer.js',
+  'prefix /qxqy-simulator/api',
+  'prefix /qxqy-simulator/play',
+  'exact /qxqy-simulator/play-renderer.js',
   'prefix /qxqy-assets',
   'prefix /qxqy-audio',
   'prefix /qxqy-vfx',
   'prefix /qxqy-font',
-  'prefix /look3-simulator/look2-fit-worker.js',
-  'prefix /look3-simulator/look2-psd-worker.js',
+  'prefix /qxqy-simulator/look2-fit-worker.js',
+  'prefix /qxqy-simulator/look2-psd-worker.js',
   'prefix /look2-assets/',
 ]
 const toolNames = [
-  'look3_studio_transaction',
-  'look3_studio_history',
-  'look3_studio_template',
-  'look3_animation_set',
-  'look3_animation_export',
-  'look3_studio_export',
-  'look3_script_sync',
-  'look3_studio_get',
-  'look3_studio_play_screenshot',
-  'look3_gia_inspect',
-  'look3_gil_inspect',
-  'look3_gil_export',
-  'look3_studio_ui_screenshot',
-  'look3_studio_patch',
-  'look3_studio_play',
-  'look3_studio_load',
+  'qxqy_studio_transaction',
+  'qxqy_studio_history',
+  'qxqy_studio_template',
+  'qxqy_animation_set',
+  'qxqy_animation_export',
+  'qxqy_studio_export',
+  'qxqy_script_sync',
+  'qxqy_studio_get',
+  'qxqy_studio_play_screenshot',
+  'qxqy_gia_inspect',
+  'qxqy_gil_inspect',
+  'qxqy_gil_export',
+  'qxqy_studio_ui_screenshot',
+  'qxqy_studio_patch',
+  'qxqy_studio_play',
+  'qxqy_studio_load',
 ]
 
 async function host(t) {
@@ -83,7 +83,7 @@ async function host(t) {
       return result.value
     },
     async post(action, body = {}) {
-      const response = await fetch(`${url}/look3-simulator/api/${action}`, {
+      const response = await fetch(`${url}/qxqy-simulator/api/${action}`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sessionId: 'lifecycle-session', ...body }),
         signal: AbortSignal.timeout(10_000),
@@ -102,21 +102,21 @@ test('one plugin can restart repeatedly without leaking routes or splitting HTTP
   for (let cycle = 0; cycle < 3; cycle++) {
     assert.deepEqual([...app.routes.keys()].sort(), [...routeKeys].sort())
     assert.deepEqual(
-      app.tools.schemas().filter(tool => tool.name.startsWith('look3_')).map(tool => tool.name).sort(),
+      app.tools.schemas().filter(tool => tool.name.startsWith('qxqy_')).map(tool => tool.name).sort(),
       [...toolNames].sort(),
     )
     const before = await app.post('get')
     assert.equal(before.save.name, '未命名存档')
-    await app.call('look3_studio_patch', { op: { op: 'renameSave', name: `cycle-${cycle}` } })
+    await app.call('qxqy_studio_patch', { op: { op: 'renameSave', name: `cycle-${cycle}` } })
     assert.equal((await app.post('get')).save.name, `cycle-${cycle}`)
     await app.post('patch', { op: { op: 'renameSave', name: `http-${cycle}` } })
-    assert.equal((await app.call('look3_studio_get')).save.name, `http-${cycle}`)
+    assert.equal((await app.call('qxqy_studio_get')).save.name, `http-${cycle}`)
     await owner.restart()
   }
   await owner.dispose()
   assert.equal(app.routes.size, 0)
   assert.equal(app.tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 0)
-  for (const path of ['/look3-simulator/api/health', '/look3-simulator/play', '/look3-simulator/play-renderer.js', '/qxqy-assets', '/qxqy-audio']) {
+  for (const path of ['/qxqy-simulator/api/health', '/qxqy-simulator/play', '/qxqy-simulator/play-renderer.js', '/qxqy-assets', '/qxqy-audio']) {
     assert.equal((await fetch(app.url + path)).status, 404, path)
   }
   await app.ctx.plugin(plugin)
@@ -145,7 +145,7 @@ test('a tools service reload reactivates the plugin against the same web server'
   await owner.await()
   assert.deepEqual([...app.routes.keys()].sort(), [...routeKeys].sort())
   const result = await app.ctx.tools.execute({
-    callId: 'after-tools-reload', name: 'look3_studio_get', arguments: {},
+    callId: 'after-tools-reload', name: 'qxqy_studio_get', arguments: {},
     agent: { id: 'lifecycle-session', session: { header: {} } },
     signal: AbortSignal.timeout(5_000),
   })
@@ -162,7 +162,7 @@ test('unloading the plugin waits for its play Worker to exit', async t => {
     return worker
   })
   const owner = await app.ctx.plugin(plugin)
-  assert.equal((await app.call('look3_studio_play', { action: 'start' })).running, true)
+  assert.equal((await app.call('qxqy_studio_play', { action: 'start' })).running, true)
   assert.ok(worker.threadId > 0)
   let exited = false
   const stopped = once(worker, 'exit').then(() => { exited = true })
@@ -186,7 +186,7 @@ test('a request waiting on workspace lookup cannot resurrect an unloaded session
     throw new Error('unexpected Worker start after unload')
   })
   const owner = await app.ctx.plugin(plugin)
-  const pending = fetch(`${app.url}/look3-simulator/api/play`, {
+  const pending = fetch(`${app.url}/qxqy-simulator/api/play`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ sessionId: 'late-request', action: 'start' }),
     signal: AbortSignal.timeout(10_000),

@@ -64,24 +64,24 @@ test('MCP workspace management preserves draft edits, remaps handles and refuses
   const workspace = mkdtempSync(join(tmpdir(), 'look3-mcp-managed-')), server = startServer(workspace)
   t.after(async () => { await stopServer(server); rmSync(workspace, { recursive: true, force: true }) })
   const call = async (name, args = {}) => (await server.request('tools/call', { name, arguments: args })).result
-  const open = await call('look3_project_open'), handle = open.structuredContent.handle
-  const get = async target => (await call('look3_studio_get', { handle: target })).structuredContent
-  const create = await call('look3_studio_load', { handle, operation: 'create-workspace', name: '动画', expectedRevision: (await get(handle)).version })
+  const open = await call('qxqy_project_open'), handle = open.structuredContent.handle
+  const get = async target => (await call('qxqy_studio_get', { handle: target })).structuredContent
+  const create = await call('qxqy_studio_load', { handle, operation: 'create-workspace', name: '动画', expectedRevision: (await get(handle)).version })
   assert.equal(create.isError, undefined, JSON.stringify(create))
   assert.equal(create.structuredContent.archives.length, 0)
   const path = '工作区/动画/a.save.json'
-  await call('look3_project_save', { handle, path })
-  const second = (await call('look3_project_open', { path })).structuredContent.handle
-  await call('look3_studio_patch', { handle: second, op: { op: 'renameSave', name: '草稿', expectedRevision: (await get(second)).version } })
+  await call('qxqy_project_save', { handle, path })
+  const second = (await call('qxqy_project_open', { path })).structuredContent.handle
+  await call('qxqy_studio_patch', { handle: second, op: { op: 'renameSave', name: '草稿', expectedRevision: (await get(second)).version } })
   const bytes = readFileSync(join(workspace, path))
-  const result = await call('look3_studio_load', { handle, operation: 'rename-workspace', path: '工作区/动画', name: '改名', expectedRevision: (await get(handle)).version })
+  const result = await call('qxqy_studio_load', { handle, operation: 'rename-workspace', path: '工作区/动画', name: '改名', expectedRevision: (await get(handle)).version })
   assert.equal(result.isError, undefined, JSON.stringify(result))
   assert.equal((await get(second)).storage.path, '工作区/改名/a.save.json')
   assert.equal((await get(second)).save.name, '草稿')
   assert.deepEqual(readFileSync(join(workspace, '工作区/改名/a.save.json')), bytes)
-  assert.equal((await call('look3_project_save', { handle: second, path })).isError, true)
+  assert.equal((await call('qxqy_project_save', { handle: second, path })).isError, true)
   assert.equal(existsSync(join(workspace, path)), false)
-  assert.equal((await call('look3_project_save', { handle: second })).isError, undefined)
+  assert.equal((await call('qxqy_project_save', { handle: second })).isError, undefined)
   assert.equal(JSON.parse(readFileSync(join(workspace, '工作区/改名/a.save.json'), 'utf8')).meta.name, '草稿')
 })
 
@@ -102,40 +102,40 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
     const listed = await server.request('tools/list')
     const names = listed.result.tools.map((tool) => tool.name)
     assert.deepEqual(names, [
-      'look3_script_sync',
-      'look3_project_open', 'look3_project_save', 'look3_studio_get', 'look3_studio_patch',
-      'look3_studio_transaction', 'look3_studio_history', 'look3_studio_template',
-      'look3_animation_set', 'look3_animation_export', 'look3_studio_export',
-      'look3_studio_play', 'look3_studio_ui_screenshot', 'look3_studio_play_screenshot', 'look3_studio_load',
-      'look3_gia_inspect', 'look3_gil_inspect', 'look3_gil_export',
-      'look3_preview_status', 'look3_preview_open',
+      'qxqy_script_sync',
+      'qxqy_project_open', 'qxqy_project_save', 'qxqy_studio_get', 'qxqy_studio_patch',
+      'qxqy_studio_transaction', 'qxqy_studio_history', 'qxqy_studio_template',
+      'qxqy_animation_set', 'qxqy_animation_export', 'qxqy_studio_export',
+      'qxqy_studio_play', 'qxqy_studio_ui_screenshot', 'qxqy_studio_play_screenshot', 'qxqy_studio_load',
+      'qxqy_gia_inspect', 'qxqy_gil_inspect', 'qxqy_gil_export',
+      'qxqy_preview_status', 'qxqy_preview_open',
     ])
-    const playArgsSchema = listed.result.tools.find((tool) => tool.name === 'look3_studio_play').inputSchema.properties.args
+    const playArgsSchema = listed.result.tools.find((tool) => tool.name === 'qxqy_studio_play').inputSchema.properties.args
     assert.deepEqual(playArgsSchema.properties.asset.enum, ['server', 'client'])
     assert.equal(playArgsSchema.properties.templateRootId.type, 'string')
     assert.equal(playArgsSchema.properties.animationId.type, 'string')
     assert.equal(playArgsSchema.properties.expectedRevision.type, 'integer')
 
     const archives = await server.request('tools/call', {
-      name: 'look3_studio_load',
+      name: 'qxqy_studio_load',
       arguments: {},
     })
     assert.deepEqual(archives.result.structuredContent.archives, [])
 
-    const opened = await server.request('tools/call', { name: 'look3_project_open', arguments: {} })
+    const opened = await server.request('tools/call', { name: 'qxqy_project_open', arguments: {} })
     assert.equal(opened.result.isError, undefined)
     const handle = opened.result.structuredContent.handle
 
-    const got = await server.request('tools/call', { name: 'look3_studio_get', arguments: { handle } })
+    const got = await server.request('tools/call', { name: 'qxqy_studio_get', arguments: { handle } })
     const revision = got.result.structuredContent.version
     const patched = await server.request('tools/call', {
-      name: 'look3_studio_patch',
+      name: 'qxqy_studio_patch',
       arguments: { handle, op: { op: 'renameSave', name: 'MCP test', expectedRevision: revision } },
     })
     assert.equal(patched.result.structuredContent.save.name, 'MCP test')
 
     const saved = await server.request('tools/call', {
-      name: 'look3_project_save',
+      name: 'qxqy_project_save',
       arguments: { handle, path: 'nested/test.save.json' },
     })
     assert.ok(saved.result.structuredContent, JSON.stringify(saved))
@@ -145,27 +145,27 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
     assert.equal(savedJson.meta.name, 'MCP test')
 
     const screenshot = await server.request('tools/call', {
-      name: 'look3_studio_ui_screenshot',
+      name: 'qxqy_studio_ui_screenshot',
       arguments: { handle },
     })
     assert.equal(screenshot.result.content[1].type, 'image')
     assert.equal(screenshot.result.content[1].mimeType, 'image/png')
     assert.ok(screenshot.result.content[1].data.length > 100)
 
-    const beforePlay = await server.request('tools/call', { name: 'look3_studio_get', arguments: { handle } })
+    const beforePlay = await server.request('tools/call', { name: 'qxqy_studio_get', arguments: { handle } })
     const started = await server.request('tools/call', {
-      name: 'look3_studio_play',
+      name: 'qxqy_studio_play',
       arguments: { handle, action: 'start', args: { asset: 'server', expectedRevision: beforePlay.result.structuredContent.version } },
     })
     assert.equal(started.result.structuredContent.running, true)
     assert.equal(started.result.structuredContent.playTarget.asset, 'server')
     const playScreenshot = await server.request('tools/call', {
-      name: 'look3_studio_play_screenshot',
+      name: 'qxqy_studio_play_screenshot',
       arguments: { handle },
     })
     assert.equal(playScreenshot.result.content[1].type, 'image')
     const stopped = await server.request('tools/call', {
-      name: 'look3_studio_play',
+      name: 'qxqy_studio_play',
       arguments: { handle, action: 'stop', args: {} },
     })
     assert.equal(stopped.result.structuredContent.running, false)
@@ -198,11 +198,11 @@ test('MCP JSON-RPC executes look2 transactions, history, animation updates, and 
   try {
     await server.request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'look2 integration', version: '1' } })
     server.notify('notifications/initialized')
-    const opened = value(await tool('look3_project_open'))
+    const opened = value(await tool('qxqy_project_open'))
     const handle = opened.handle
-    let snapshot = value(await tool('look3_studio_get', { handle }))
+    let snapshot = value(await tool('qxqy_studio_get', { handle }))
 
-    snapshot = value(await tool('look3_studio_transaction', {
+    snapshot = value(await tool('qxqy_studio_transaction', {
       handle,
       label: 'select client template for integration export',
       expectedRevision: snapshot.version,
@@ -248,8 +248,8 @@ test('MCP JSON-RPC executes look2 transactions, history, animation updates, and 
       ],
     }]
 
-    const historyBefore = value(await tool('look3_studio_history', { handle, action: 'list' }))
-    const committed = value(await tool('look3_studio_transaction', {
+    const historyBefore = value(await tool('qxqy_studio_history', { handle, action: 'list' }))
+    const committed = value(await tool('qxqy_studio_transaction', {
       handle,
       label: 'atomic primitive and animation setup',
       expectedRevision: snapshot.version,
@@ -264,7 +264,7 @@ test('MCP JSON-RPC executes look2 transactions, history, animation updates, and 
 
     const alteredState = structuredClone(committed.look2)
     alteredState.primitiveResources[0].name = 'must roll back'
-    const failedTransaction = await tool('look3_studio_transaction', {
+    const failedTransaction = await tool('qxqy_studio_transaction', {
       handle,
       label: 'failing atomic transaction',
       expectedRevision: committed.version,
@@ -275,45 +275,45 @@ test('MCP JSON-RPC executes look2 transactions, history, animation updates, and 
       state: alteredState,
     })
     assert.equal(failedTransaction.isError, true)
-    const afterFailure = value(await tool('look3_studio_get', { handle }))
+    const afterFailure = value(await tool('qxqy_studio_get', { handle }))
     assert.equal(afterFailure.version, committed.version)
     assert.deepEqual(afterFailure.look2, committed.look2)
     assert.equal(findNode(afterFailure.root, image.id).imageId, 100001)
 
-    const conflict = await tool('look3_studio_transaction', {
+    const conflict = await tool('qxqy_studio_transaction', {
       handle, expectedRevision: committed.version - 1,
       ops: [{ op: 'set', id: image.id, key: 'imageId', value: 100003 }],
     })
     assert.equal(conflict.isError, true)
-    const afterConflict = value(await tool('look3_studio_get', { handle }))
+    const afterConflict = value(await tool('qxqy_studio_get', { handle }))
     assert.equal(afterConflict.version, committed.version)
     assert.deepEqual(afterConflict.look2, committed.look2)
 
-    const undone = value(await tool('look3_studio_history', { handle, action: 'undo', expectedRevision: committed.version }))
+    const undone = value(await tool('qxqy_studio_history', { handle, action: 'undo', expectedRevision: committed.version }))
     assert.equal(undone.look2.primitiveResources.length, beforeLook2.primitiveResources.length)
     assert.equal(findNode(undone.root, image.id).imageId, image.imageId)
     assert.equal(undone.history.canRedo, true)
-    const redone = value(await tool('look3_studio_history', { handle, action: 'redo', expectedRevision: undone.version }))
+    const redone = value(await tool('qxqy_studio_history', { handle, action: 'redo', expectedRevision: undone.version }))
     assert.equal(redone.look2.primitiveResources.length, beforeLook2.primitiveResources.length + 1)
     assert.equal(findNode(redone.root, image.id).imageId, 100001)
 
     const editedAnimation = structuredClone(redone.look2)
     editedAnimation.animations[0].keyframeTracks[0].keyframes[1].value = 20
-    const animationSet = value(await tool('look3_animation_set', {
+    const animationSet = value(await tool('qxqy_animation_set', {
       handle, expectedRevision: redone.version, state: editedAnimation,
     }))
     assert.equal(animationSet.look2.animations[0].keyframeTracks[0].keyframes[1].value, 20)
-    const staleAnimation = await tool('look3_animation_set', {
+    const staleAnimation = await tool('qxqy_animation_set', {
       handle, expectedRevision: redone.version, state: redone.look2,
     })
     assert.equal(staleAnimation.isError, true)
 
-    const beforeExports = value(await tool('look3_studio_get', { handle }))
+    const beforeExports = value(await tool('qxqy_studio_get', { handle }))
     const exported = new Map()
     for (const format of ['timeline-lib', 'primitive-data', 'primitive-lib', 'primitive-svg', 'primitive-css']) {
       const rootId = format === 'primitive-data' ? templateRoot.id
         : format === 'primitive-svg' || format === 'primitive-css' ? image.id : undefined
-      const result = value(await tool('look3_animation_export', { handle, format, ...(rootId ? { rootId } : {}) }))
+      const result = value(await tool('qxqy_animation_export', { handle, format, ...(rootId ? { rootId } : {}) }))
       assert.equal(result.encoding, 'base64', format)
       assert.ok(result.data.length > 0, format)
       exported.set(format, Buffer.from(result.data, 'base64').toString('utf8'))
@@ -340,7 +340,7 @@ test('MCP JSON-RPC executes look2 transactions, history, animation updates, and 
     assertFitRoundTrip(importPrimitiveSvg(exported.get('primitive-svg')), expectedFit)
     assertFitRoundTrip(importPrimitiveCss(exported.get('primitive-css')), expectedFit)
 
-    const afterExports = value(await tool('look3_studio_get', { handle }))
+    const afterExports = value(await tool('qxqy_studio_get', { handle }))
     assert.equal(afterExports.version, beforeExports.version, 'exports are read-only')
     assert.deepEqual(afterExports.look2, beforeExports.look2)
     assert.deepEqual(afterExports.root, beforeExports.root, 'GIA/primitive exports must not bake into the authoring project')
@@ -355,7 +355,7 @@ test('tool failures are returned as MCP isError results', async () => {
   const server = startServer(workspace)
   try {
     const result = await server.request('tools/call', {
-      name: 'look3_studio_get',
+      name: 'qxqy_studio_get',
       arguments: { handle: 'missing' },
     })
     assert.equal(result.result.isError, true)
@@ -371,7 +371,7 @@ test('MCP gil inspect opens a synthetic archive without a project handle', async
   t.after(async () => { await stopServer(server); rmSync(workspace, { recursive: true, force: true }) })
   writeFileSync(join(workspace, 'demo.gil'), buildFullGil())
   const result = await server.request('tools/call', {
-    name: 'look3_gil_inspect',
+    name: 'qxqy_gil_inspect',
     arguments: { path: 'demo.gil', scripts: true, scene: true, graphs: true, treeLimit: 5 },
   })
   assert.equal(result.result.isError, undefined)
@@ -402,10 +402,10 @@ test('MCP gil export writes a new archive and leaves the source untouched', asyn
   mkdirSync(join(workspace, '预览'), { recursive: true })
   writeFileSync(join(workspace, '预览', 'demo.gil预览.json'), JSON.stringify(archive) + '\n')
 
-  const opened = await server.request('tools/call', { name: 'look3_project_open', arguments: {} })
+  const opened = await server.request('tools/call', { name: 'qxqy_project_open', arguments: {} })
   const handle = opened.result.structuredContent.handle
-  await server.request('tools/call', { name: 'look3_studio_load', arguments: { handle, path: '预览/demo.gil预览.json' } })
-  const before = await server.request('tools/call', { name: 'look3_studio_get', arguments: { handle } })
+  await server.request('tools/call', { name: 'qxqy_studio_load', arguments: { handle, path: '预览/demo.gil预览.json' } })
+  const before = await server.request('tools/call', { name: 'qxqy_studio_get', arguments: { handle } })
   const revision = before.result.structuredContent.version
   // 找 guid 103 那个控件的节点 id（预览会把 .gil 的 guid 带到节点上）。
   const findNode = (node) => {
@@ -419,11 +419,11 @@ test('MCP gil export writes a new archive and leaves the source untouched', asyn
   const target = findNode(before.result.structuredContent.root)
   assert.ok(target, '预览存档里应有 guid 103 的控件')
   await server.request('tools/call', {
-    name: 'look3_studio_patch',
+    name: 'qxqy_studio_patch',
     arguments: { handle, op: { op: 'set', id: target.id, key: 'name', value: '摇杆位（改名）', expectedRevision: revision } },
   })
 
-  const exported = await server.request('tools/call', { name: 'look3_gil_export', arguments: { handle } })
+  const exported = await server.request('tools/call', { name: 'qxqy_gil_export', arguments: { handle } })
   assert.equal(exported.result.isError, undefined, JSON.stringify(exported.result))
   const payload = JSON.parse(exported.result.content[0].text)
   assert.equal(payload.ok, true)

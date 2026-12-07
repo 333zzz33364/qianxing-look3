@@ -156,7 +156,7 @@ try {
     const profile = JSON.parse(await readFile(join(consumer, 'package.json'), 'utf8'))
     assert.ok(profile.dsh.profile.bundles.includes('look3-dsh-plugin'))
     const config = run(process.execPath, [dshCli, '--profile', 'web', '--dump-config'], temporary, { env: dshEnv })
-    for (const entry of ['look3-simulator', 'look3-simulator-skill', 'look3-simulator-preset']) assert.ok(config.includes(entry), entry)
+    for (const entry of ['qxqy-simulator', 'qxqy-simulator-skill', 'qxqy-simulator-preset']) assert.ok(config.includes(entry), entry)
     console.log('PASS Harness plugin add and --dump-config in isolated DSH_HOME')
   } else {
     console.log(`Installing @deepseek-ai/dsh-tools ${dshToolsVersion} and @deepseek-ai/cordis 4.0.4`)

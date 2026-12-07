@@ -457,7 +457,7 @@ export function createResourcesPanel(React) {
           target.fitData = fitData
           target.fitStats = {
             version: 1,
-            backend: 'look3-worker',
+            backend: 'qxqy-worker',
             elementCount: fitData.elements.length,
             residualError: Number.isFinite(Number(finalProgress?.error)) ? Number(finalProgress.error) : null,
             resolution: options.resolution,
@@ -687,7 +687,7 @@ export function createResourcesPanel(React) {
               progress ? h('div', { className: 'look2-fit-progress' },
                 h('div', { className: 'look2-fit-progress-track', role: 'progressbar', 'aria-label': '\u56fe\u5143\u62df\u5408\u8fdb\u5ea6', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.max(0, Math.min(100, Number(progress.percent) || 0)) }, h('span', { style: { width: `${Math.max(0, Math.min(100, Number(progress.percent) || 0))}%` } })),
                 h('span', null, `${progress.name || ''} · ${progress.completed}/${progress.total} · ${progress.actualWorkers} Workers · 剩余误差 ${Number(progress.error || 0).toFixed(3)}`)) : null,
-              selectedResource?.fitStats?.backend === 'look3-worker'
+              selectedResource?.fitStats?.backend === 'qxqy-worker'
                 ? h('small', { className: 'look2-fit-quality' }, `质量估算：${selectedResource.fitStats.elementCount} 个图元，剩余误差 ${Number(selectedResource.fitStats.residualError || 0).toFixed(3)}，${selectedResource.fitStats.resolution}px`)
                 : null),
             urlImport,

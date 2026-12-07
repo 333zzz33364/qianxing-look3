@@ -34,7 +34,7 @@ await access(join(packageRoot, 'dsh-plugin/dist/look2-psd-worker.js'))
 await access(join(packageRoot, 'dsh-plugin/presets/look3-wonderland-lua-builder/preset.yml'))
 let skill
 registerSkill({ skills: { register(value) { skill = value } } })
-assert.equal(skill.name, 'look3-simulator')
+assert.equal(skill.name, 'qxqy-simulator')
 assert.ok(skill.content.length > 1000)
 for (const name of ['qxqy-studio', 'qxqy-lua-runtime', 'qxqy-editor-ui']) {
   assert.throws(() => require.resolve(name), { code: 'MODULE_NOT_FOUND' })
@@ -49,7 +49,7 @@ applyDshPlugin({
   effect(factory) { effectFactories.push(factory) },
 })
 try {
-  const getTool = registeredTools.find(tool => tool.name === 'look3_studio_get')
+  const getTool = registeredTools.find(tool => tool.name === 'qxqy_studio_get')
   assert.equal(typeof getTool?.execute, 'function')
   assert.ok(getTool.output?.schema && typeof getTool.output.schema === 'object')
   assert.equal(typeof getTool.output.render, 'function')

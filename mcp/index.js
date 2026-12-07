@@ -86,7 +86,7 @@ function exportGil(controller, args) {
   const state = controller.get()
   const source = String(args.source || state.meta?.sourceFile || '').trim()
   if (!/\.gil$/i.test(source)) {
-    throw new Error('当前工程不是从 .gil 预览打开的（meta.sourceFile 不是 .gil）；先用 look3_studio_load 打开 xxx.gil预览.json，或用 source 指定源 .gil')
+    throw new Error('当前工程不是从 .gil 预览打开的（meta.sourceFile 不是 .gil）；先用 qxqy_studio_load 打开 xxx.gil预览.json，或用 source 指定源 .gil')
   }
   // 关卡名只认「用户真的改过」：预览会把文件名加「（只读预览）」塞进工程名，默认名也不算改动。
   const saveName = String(state.save?.name || '')
@@ -104,9 +104,9 @@ function exportGil(controller, args) {
 }
 
 async function callTool(name, args = {}, signal) {
-  if (name === 'look3_preview_status') return preview.status(signal)
-  if (name === 'look3_preview_open') return preview.open(args.path, signal)
-  if (name === 'look3_project_open') {
+  if (name === 'qxqy_preview_status') return preview.status(signal)
+  if (name === 'qxqy_preview_open') return preview.open(args.path, signal)
+  if (name === 'qxqy_project_open') {
     const handle = `project-${nextHandle++}`
     const controller = new SimulatorController(workspaceRoot, { clockMode: 'manual' })
     try {
@@ -120,10 +120,10 @@ async function callTool(name, args = {}, signal) {
     }
   }
 
-  if (name === 'look3_gia_inspect') {
+  if (name === 'qxqy_gia_inspect') {
     return inspectGia(readFileSync(resolveWorkspaceFile(workspaceRoot, args.path)))
   }
-  if (name === 'look3_gil_inspect') {
+  if (name === 'qxqy_gil_inspect') {
     let typeTable = null
     const tablePath = args.typeTable
       ? resolveWorkspaceFile(workspaceRoot, args.typeTable)
@@ -143,30 +143,30 @@ async function callTool(name, args = {}, signal) {
       report: formatGilReport(result, { treeLimit: Number(args.treeLimit) > 0 ? Number(args.treeLimit) : 200 }),
     }
   }
-  if (name === 'look3_studio_load' && !args.handle && !args.path && !args.operation) {
+  if (name === 'qxqy_studio_load' && !args.handle && !args.path && !args.operation) {
     return { ...listWorkspaceArchives(workspaceRoot), workspaces: listArchiveWorkspaces(workspaceRoot) }
   }
 
   const controller = controllerFor(args.handle)
   return controller.exclusive(async () => {
-    if (name === 'look3_project_save') return {
-      ...controller.saveArchiveChecked(args.path || controller.archivePath || 'look3-simulator.save.json', controller.get().version),
-      preview: { status: 'not-requested', message: 'Saved to disk. Call look3_preview_open with the returned path to switch or confirm the Web preview.' },
+    if (name === 'qxqy_project_save') return {
+      ...controller.saveArchiveChecked(args.path || controller.archivePath || 'qxqy-simulator.save.json', controller.get().version),
+      preview: { status: 'not-requested', message: 'Saved to disk. Call qxqy_preview_open with the returned path to switch or confirm the Web preview.' },
     }
-    if (name === 'look3_studio_get') return controller.get()
-    if (name === 'look3_script_sync') return controller.scriptSyncAction(args.action, args.args || {})
-    if (name === 'look3_studio_patch') return controller.patch(args.op)
-    if (name === 'look3_studio_transaction') return controller.studio.transaction(args)
-    if (name === 'look3_studio_history') return controller.studio.history(args)
-    if (name === 'look3_studio_template') return controller.studio.template(args)
-    if (name === 'look3_animation_set') return controller.studio.setLook2(args.state, args.expectedRevision)
-    if (name === 'look3_animation_export') return controller.studio.exportData(args.format, args.format === 'gia' ? 'client-control-template' : args.rootId)
-    if (name === 'look3_studio_export') return controller.exportAction(args.action, args.args || {})
-    if (name === 'look3_gil_export') return exportGil(controller, args)
-    if (name === 'look3_studio_play') return controller.play(args.action, agentPlayArgs(args.action, args.args || {}), signal)
-    if (name === 'look3_studio_ui_screenshot') return controller.uiScreenshot(signal)
-    if (name === 'look3_studio_play_screenshot') return controller.playScreenshot(signal, { maskContour: args.maskContour })
-    if (name === 'look3_studio_load') {
+    if (name === 'qxqy_studio_get') return controller.get()
+    if (name === 'qxqy_script_sync') return controller.scriptSyncAction(args.action, args.args || {})
+    if (name === 'qxqy_studio_patch') return controller.patch(args.op)
+    if (name === 'qxqy_studio_transaction') return controller.studio.transaction(args)
+    if (name === 'qxqy_studio_history') return controller.studio.history(args)
+    if (name === 'qxqy_studio_template') return controller.studio.template(args)
+    if (name === 'qxqy_animation_set') return controller.studio.setLook2(args.state, args.expectedRevision)
+    if (name === 'qxqy_animation_export') return controller.studio.exportData(args.format, args.format === 'gia' ? 'client-control-template' : args.rootId)
+    if (name === 'qxqy_studio_export') return controller.exportAction(args.action, args.args || {})
+    if (name === 'qxqy_gil_export') return exportGil(controller, args)
+    if (name === 'qxqy_studio_play') return controller.play(args.action, agentPlayArgs(args.action, args.args || {}), signal)
+    if (name === 'qxqy_studio_ui_screenshot') return controller.uiScreenshot(signal)
+    if (name === 'qxqy_studio_play_screenshot') return controller.playScreenshot(signal, { maskContour: args.maskContour })
+    if (name === 'qxqy_studio_load') {
       if (args.operation) {
         const result = controller.manageArchive(args)
         for (const sibling of projects.values()) sibling.remapStorage(result)
@@ -202,7 +202,7 @@ async function handleRequest(request) {
       protocolVersion: negotiateProtocolVersion(params.protocolVersion),
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
-      instructions: 'The Web preview is a separate process. look3_project_open and look3_studio_load only change this MCP process and do not update the browser. Save handle edits with look3_project_save, then call look3_preview_open with its returned path to switch or confirm the Web preview. Existing saved files, including externally generated saves, can be previewed directly without rewriting them. look3_preview_status checks the Web version, workspace and active file. Start Web with the same --workspace and configure --web-url / QXQY_WEB_URL if it is not at http://127.0.0.1:4173. Saving succeeds independently of Web connectivity.',
+      instructions: 'The Web preview is a separate process. qxqy_project_open and qxqy_studio_load only change this MCP process and do not update the browser. Save handle edits with qxqy_project_save, then call qxqy_preview_open with its returned path to switch or confirm the Web preview. Existing saved files, including externally generated saves, can be previewed directly without rewriting them. qxqy_preview_status checks the Web version, workspace and active file. Start Web with the same --workspace and configure --web-url / QXQY_WEB_URL if it is not at http://127.0.0.1:4173. Saving succeeds independently of Web connectivity.',
     }
   }
   if (method === 'ping') return {}

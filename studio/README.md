@@ -117,7 +117,7 @@ Studio 全套96/96、Web全套2/2通过；原页面刷新接入后仍保留两�
 
 - 保留单元不参与编辑、预览和 UI 校验。它们的 GUID 会预先占用，新控件不会复用同一编号。
 - `validateGiaCompatibility` / `validateServerGiaCompatibility` 只校验本次生成的 UI 单元；保留单元在校验通过后追加，不会被「无法识别的非控件单元」拒绝。
-- 只读结构报告用 `gia/inspect.js`（CLI `scripts/inspect-gia.mjs`，DSH/MCP 工具 `look3_gia_inspect`）。它直接解析 wire 格式，不依赖 Authoring schema。
+- 只读结构报告用 `gia/inspect.js`（CLI `scripts/inspect-gia.mjs`，DSH/MCP 工具 `qxqy_gia_inspect`）。它直接解析 wire 格式，不依赖 Authoring schema。
 - 保留的节点图在编辑器内不可见、不可编辑，原始字节保持一致。整份关卡存档 `.gil` 的预览和写回范围见下两节。
 
 ## 只读打开整份关卡存档 .gil
@@ -185,7 +185,7 @@ node scripts/gil-read.mjs 存档解析/控件对照/1.gil --authoring 预览.jso
 
 换图要求原图直接引用 Look3 已知的静态图库编号，目标编号也在该图库内。原图缺少可确认的直接编号、使用变量或控件引用、切换到 `Prefab` 或指定未知目标编号时，换图会阻止整次导出。X/Y 轴倾转和增删控件也会阻止导出，并返回原因。
 
-在 Look2 工作区点击「导出 .gil」；在 MCP 或 DSH 中，先用 `look3_studio_load` 打开 `预览/<名字>.gil预览.json`，编辑后调用 `look3_gil_export`。默认输出为工作区的 `导出/<名字>-写回.gil`，遇到同名自动递增。工具还可通过 `out` 指定其他目标，覆盖已有目标须显式指定 `force`，源档始终保留。
+在 Look2 工作区点击「导出 .gil」；在 MCP 或 DSH 中，先用 `qxqy_studio_load` 打开 `预览/<名字>.gil预览.json`，编辑后调用 `qxqy_gil_export`。默认输出为工作区的 `导出/<名字>-写回.gil`，遇到同名自动递增。工具还可通过 `out` 指定其他目标，覆盖已有目标须显式指定 `force`，源档始终保留。
 
 命令行脚本 `node scripts/gil-write.mjs <源档> --out <新文件>` 按参数直接改写。可用的编辑参数为 `--level-name`、`--set-name`、`--set-text`、`--set-font-size` 和 `--set-size`。
 

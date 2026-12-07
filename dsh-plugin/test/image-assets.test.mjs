@@ -61,7 +61,7 @@ test('DSH registered asset route and headless screenshot reuse the same cache', 
   controller.patch({ op: 'set', id: 'n9', key: 'imageId', value: 101001 })
   assert.deepEqual((await controller.requestUiScreenshot()).assetWarnings, [])
   assert.equal(count, 2)
-  const refreshed = await fetch(base + '/look3-simulator/api/image-refresh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'images', imageId: 101001 }) })
+  const refreshed = await fetch(base + '/qxqy-simulator/api/image-refresh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'images', imageId: 101001 }) })
   assert.equal((await refreshed.json()).value.refreshed, true)
   assert.equal(count, 4)
   const sound = await fetch(base + audioAssetUrl(50888))

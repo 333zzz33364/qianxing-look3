@@ -151,8 +151,8 @@ async function callTool(mcp, name, args = {}) {
 }
 
 async function rename(mcp, handle, name) {
-  const snapshot = await callTool(mcp, 'look3_studio_get', { handle })
-  return callTool(mcp, 'look3_studio_patch', {
+  const snapshot = await callTool(mcp, 'qxqy_studio_get', { handle })
+  return callTool(mcp, 'qxqy_studio_patch', {
     handle,
     op: { op: 'renameSave', name, expectedRevision: snapshot.version },
   })
@@ -206,37 +206,37 @@ test('separate MCP and Web processes discover saves, retain paths and explicitly
     web = await startWeb(workspace)
     mcp = startMcp(workspace, web.url)
     await initialize(mcp)
-    const empty = await callTool(mcp, 'look3_preview_status')
+    const empty = await callTool(mcp, 'qxqy_preview_status')
     assert.equal(empty.status, 'connected')
     assert.equal(empty.workspace, realpathSync(workspace))
     assert.equal(empty.activePath, '')
 
-    const a = await callTool(mcp, 'look3_project_open')
+    const a = await callTool(mcp, 'qxqy_project_open')
     await rename(mcp, a.handle, 'Archive A')
-    await callTool(mcp, 'look3_project_save', { handle: a.handle, path: 'nested/a.save.json' })
+    await callTool(mcp, 'qxqy_project_save', { handle: a.handle, path: 'nested/a.save.json' })
     await eventually(async () => {
       const current = await preview(web)
       return current.activePath === 'nested/a.save.json' && current.name === 'Archive A'
     }, 'first MCP save to appear after empty Web startup')
 
     await rename(mcp, a.handle, 'Archive A updated')
-    const savedA = await callTool(mcp, 'look3_project_save', { handle: a.handle })
+    const savedA = await callTool(mcp, 'qxqy_project_save', { handle: a.handle })
     assert.equal(savedA.path, 'nested/a.save.json')
     assert.equal(savedA.preview.status, 'not-requested')
     await eventually(async () => (await preview(web)).name === 'Archive A updated', 'current file reload')
 
-    const b = await callTool(mcp, 'look3_project_open')
+    const b = await callTool(mcp, 'qxqy_project_open')
     await rename(mcp, b.handle, 'Archive B')
-    await callTool(mcp, 'look3_project_save', { handle: b.handle, path: 'b.save.json' })
-    await callTool(mcp, 'look3_project_open', { path: 'b.save.json' })
-    await callTool(mcp, 'look3_studio_load', { handle: a.handle, path: 'b.save.json' })
+    await callTool(mcp, 'qxqy_project_save', { handle: b.handle, path: 'b.save.json' })
+    await callTool(mcp, 'qxqy_project_open', { path: 'b.save.json' })
+    await callTool(mcp, 'qxqy_studio_load', { handle: a.handle, path: 'b.save.json' })
     await remainsOn(web, 'nested/a.save.json', 'Archive A updated')
 
     const aPath = join(workspace, 'nested', 'a.save.json')
     const bPath = join(workspace, 'b.save.json')
     const beforeA = fileIdentity(aPath)
     const beforeB = fileIdentity(bPath)
-    const openedB = await callTool(mcp, 'look3_preview_open', { path: 'b.save.json' })
+    const openedB = await callTool(mcp, 'qxqy_preview_open', { path: 'b.save.json' })
     assert.equal(openedB.status, 'opened')
     assert.equal(openedB.requestedPath, 'b.save.json')
     assert.equal(openedB.activePath, 'b.save.json')
@@ -244,29 +244,29 @@ test('separate MCP and Web processes discover saves, retain paths and explicitly
     assert.deepEqual(fileIdentity(aPath), beforeA)
     assert.deepEqual(fileIdentity(bPath), beforeB)
     assert.equal((await preview(web)).activePath, 'b.save.json')
-    const status = await callTool(mcp, 'look3_preview_status')
+    const status = await callTool(mcp, 'qxqy_preview_status')
     assert.equal(status.activePath, 'b.save.json')
     assert.equal(status.name, 'Archive B')
     assert.equal(status.lastError, '')
 
-    const reopenedA = await callTool(mcp, 'look3_project_open', { path: 'nested/a.save.json' })
+    const reopenedA = await callTool(mcp, 'qxqy_project_open', { path: 'nested/a.save.json' })
     await rename(mcp, reopenedA.handle, 'Archive A reopened')
-    const resavedA = await callTool(mcp, 'look3_project_save', { handle: reopenedA.handle })
+    const resavedA = await callTool(mcp, 'qxqy_project_save', { handle: reopenedA.handle })
     assert.equal(resavedA.path, 'nested/a.save.json')
     assert.equal(JSON.parse(readFileSync(aPath, 'utf8')).meta.name, 'Archive A reopened')
-    assert.equal(existsSync(join(workspace, 'look3-simulator.save.json')), false)
+    assert.equal(existsSync(join(workspace, 'qxqy-simulator.save.json')), false)
     await remainsOn(web, 'b.save.json', 'Archive B')
 
     // Identical relative filenames must not let a differently bound MCP
     // switch the Web service to a file in the wrong workspace.
     otherMcp = startMcp(otherWorkspace, web.url)
     await initialize(otherMcp)
-    const other = await callTool(otherMcp, 'look3_project_open')
-    await callTool(otherMcp, 'look3_project_save', { handle: other.handle, path: 'nested/a.save.json' })
+    const other = await callTool(otherMcp, 'qxqy_project_open')
+    await callTool(otherMcp, 'qxqy_project_save', { handle: other.handle, path: 'nested/a.save.json' })
     const beforeMismatch = await preview(web)
     for (const [name, args] of [
-      ['look3_preview_status', {}],
-      ['look3_preview_open', { path: 'nested/a.save.json' }],
+      ['qxqy_preview_status', {}],
+      ['qxqy_preview_open', { path: 'nested/a.save.json' }],
     ]) {
       const result = await toolResult(otherMcp, name, args)
       assert.equal(result.isError, true)
@@ -279,15 +279,15 @@ test('separate MCP and Web processes discover saves, retain paths and explicitly
 
     await stopProcess(web)
     for (const [name, args] of [
-      ['look3_preview_status', {}],
-      ['look3_preview_open', { path: 'b.save.json' }],
+      ['qxqy_preview_status', {}],
+      ['qxqy_preview_open', { path: 'b.save.json' }],
     ]) {
       const result = await toolResult(mcp, name, args)
       assert.equal(result.isError, true)
       assert.match(result.content[0].text, /Web preview is unavailable/i)
     }
     await rename(mcp, b.handle, 'Saved while Web is offline')
-    const offlineSave = await callTool(mcp, 'look3_project_save', { handle: b.handle })
+    const offlineSave = await callTool(mcp, 'qxqy_project_save', { handle: b.handle })
     assert.equal(offlineSave.path, 'b.save.json')
     assert.equal(offlineSave.preview.status, 'not-requested')
     assert.equal(JSON.parse(readFileSync(bPath, 'utf8')).meta.name, 'Saved while Web is offline')
@@ -307,9 +307,9 @@ test('an MCP save larger than 8 MiB is discovered by an initially empty Web proc
     mcp = startMcp(workspace, web.url)
     await initialize(mcp)
     assert.equal((await preview(web)).activePath, '')
-    const opened = await callTool(mcp, 'look3_project_open')
+    const opened = await callTool(mcp, 'qxqy_project_open')
     const renamed = await rename(mcp, opened.handle, 'Large MCP save')
-    await callTool(mcp, 'look3_studio_patch', {
+    await callTool(mcp, 'qxqy_studio_patch', {
       handle: opened.handle,
       op: {
         op: 'addScript',
@@ -318,15 +318,15 @@ test('an MCP save larger than 8 MiB is discovered by an initially empty Web proc
         expectedRevision: renamed.version,
       },
     })
-    const saved = await callTool(mcp, 'look3_project_save', { handle: opened.handle, path: 'large.save.json' })
+    const saved = await callTool(mcp, 'qxqy_project_save', { handle: opened.handle, path: 'large.save.json' })
     assert.ok(saved.bytes > 8 * 1024 * 1024)
-    const listed = await callTool(mcp, 'look3_studio_load')
+    const listed = await callTool(mcp, 'qxqy_studio_load')
     assert.ok(listed.archives.some((archive) => archive.path === 'large.save.json'))
     await eventually(async () => {
       const current = await preview(web)
       return current.activePath === 'large.save.json' && current.name === 'Large MCP save'
     }, 'large MCP save to be discovered and opened')
-    assert.equal((await callTool(mcp, 'look3_preview_status')).activePath, 'large.save.json')
+    assert.equal((await callTool(mcp, 'qxqy_preview_status')).activePath, 'large.save.json')
   } finally {
     await Promise.all([stopProcess(mcp), stopProcess(web)])
     rmSync(workspace, { recursive: true, force: true })

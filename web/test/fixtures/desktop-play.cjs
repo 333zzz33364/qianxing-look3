@@ -47,7 +47,7 @@ async function main() {
   await js(`${frame}.contentDocument.querySelector('#close').click()`)
   await wait(`!document.querySelector('.qxsim-play-overlay')`)
   assert.equal(await js(`document.activeElement.textContent`), '新窗口')
-  assert.equal(await js(`fetch('/look3-simulator/api/play', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({sessionId:'desktop-play', action:'get'}) }).then(r=>r.json()).then(r=>r.ok)`), false)
+  assert.equal(await js(`fetch('/qxqy-simulator/api/play', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({sessionId:'desktop-play', action:'get'}) }).then(r=>r.json()).then(r=>r.ok)`), false)
   console.log('PASS Electron Desktop policy: no popup requested, dsh-app iframe, authenticated Host API, keyboard input and stopped Worker')
 }
 main().then(() => { window?.destroy(); app.exit(0) }, error => { console.error(error.stack); window?.destroy(); app.exit(1) })

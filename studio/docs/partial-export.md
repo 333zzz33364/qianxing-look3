@@ -31,7 +31,7 @@ studio.exportData('gia-partial', 'client-control-template', {
 
 Web / DSH HTTP 共用 `export-list`、`export-preview`、`export`（`format: 'gia-partial'`，其余参数同上）。其他 `export` 格式继续兼容。
 
-MCP / DSH 工具为 `look3_studio_export`，动作 `list` / `preview` / `export`，后两项参数放 `args`。MCP 另传 `handle`。`export` 支持已有 `format` / `assetType`；省略 format 为 `gia-partial`，省略 path 返回原有 base64 结果。显式 path 写入工作区内新文件，拒绝路径越界与覆盖已有文件；不会保存工程存档。回执含 `selection` 与 `warnings`，写盘回执另含 `path` / `bytes`。
+MCP / DSH 工具为 `qxqy_studio_export`，动作 `list` / `preview` / `export`，后两项参数放 `args`。MCP 另传 `handle`。`export` 支持已有 `format` / `assetType`；省略 format 为 `gia-partial`，省略 path 返回原有 base64 结果。显式 path 写入工作区内新文件，拒绝路径越界与覆盖已有文件；不会保存工程存档。回执含 `selection` 与 `warnings`，写盘回执另含 `path` / `bytes`。
 
 ## 验证边界
 

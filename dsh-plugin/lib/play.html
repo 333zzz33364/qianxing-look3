@@ -40,11 +40,11 @@
       </select><span class="metric" id="frame">Frame 0</span><span class="metric" id="time">0.00s</span></footer>
   </div>
   <script type="module">
-    import { PixiPlayRenderer, createPlaySession, loadBrowserFont } from '/look3-simulator/play-renderer.js'
+    import { PixiPlayRenderer, createPlaySession, loadBrowserFont } from '/qxqy-simulator/play-renderer.js'
 
     (() => {
       'use strict'
-      const API = '/look3-simulator/api/play'
+      const API = '/qxqy-simulator/api/play'
       const sessionId = decodeURIComponent(location.hash.slice(1))
       const embedded = window.parent !== window && new URLSearchParams(location.search).get('embedded') === '1'
       let closing = false
@@ -55,7 +55,7 @@
       const cv = $('cv')
       const renderer = new PixiPlayRenderer(cv, { fontReady: loadBrowserFont() })
       // 本机「遮罩覆盖规则」与编辑器、PNG 截图共用一份设置；读取失败保持默认几何矩形。
-      fetch('/look3-simulator/api/render-settings', {
+      fetch('/qxqy-simulator/api/render-settings', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sessionId }),

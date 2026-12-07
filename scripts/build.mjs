@@ -54,13 +54,13 @@ export async function buildProduct(product) {
     const modernPresetUnavailable = "(()=>{try{process.getBuiltinModule('node:module').createRequire(process.argv[1]).resolve('@deepseek-ai/dsh-agent-preset');return false}catch{return true}})()"
     const patch = [
       '- insert:',
-      '    - id: look3-simulator',
+      '    - id: qxqy-simulator',
       '      name: look3-dsh-plugin',
-      '    - id: look3-simulator-skill',
+      '    - id: qxqy-simulator-skill',
       '      name: look3-dsh-plugin/skill',
-      '    - id: look3-simulator-preset-legacy',
+      '    - id: qxqy-simulator-preset-legacy',
       '      name: look3-dsh-plugin/preset',
-      '    - id: look3-simulator-preset',
+      '    - id: qxqy-simulator-preset',
       "      name: '@deepseek-ai/dsh-agent-preset'",
       `      disabled: !!js ${JSON.stringify(modernPresetUnavailable)}`,
       '      config:',
@@ -97,7 +97,7 @@ export async function buildProduct(product) {
       }
       // Reuse the standalone play surface, with Web routes and external scripts
       // so the deployed page does not need unsafe-inline script permissions.
-      let html = (await readFile(join(root, 'dsh-plugin/lib/play.html'), 'utf8')).replaceAll('/look3-simulator/', '/editor/')
+      let html = (await readFile(join(root, 'dsh-plugin/lib/play.html'), 'utf8')).replaceAll('/qxqy-simulator/', '/editor/')
       const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]
       const css = html.match(/<style>([\s\S]*?)<\/style>/)[1]
       html = html.replace(/<script type="module">[\s\S]*?<\/script>/, '<script type="module" src="/editor/play.js"></script>')

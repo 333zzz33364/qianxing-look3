@@ -43,7 +43,7 @@ test('Desktop custom protocol supports fallback play under Electron window denia
   const url = `http://127.0.0.1:${port}`
   const studio = createStudio()
   studio.patch({ op: 'addScript', path: 'input.lua', controlId: 'n1', source: 'function OnStart()\n script.object:AddKeyEventListener(Enum.KeyEventType.KeyboardCraftspersonKey1Down, function() print("desktop-key") end)\nend' })
-  const imported = await (await fetch(url + '/look3-simulator/api/import', {
+  const imported = await (await fetch(url + '/qxqy-simulator/api/import', {
     method: 'POST', headers: { 'content-type': 'application/json', cookie: 'test-desktop-auth=1' },
     body: JSON.stringify({ sessionId: 'desktop-play', format: 'json', filename: 'test.save.json', data: Buffer.from(JSON.stringify(studio.archiveData())).toString('base64') }),
   })).json()

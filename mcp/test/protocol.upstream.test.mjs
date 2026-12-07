@@ -68,52 +68,52 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
     })
     assert.equal(initialized.result.protocolVersion, '2024-11-05')
     assert.equal(initialized.result.serverInfo.name, 'look3-mcp')
-    assert.match(initialized.result.instructions, /look3_project_save/)
+    assert.match(initialized.result.instructions, /qxqy_project_save/)
     assert.match(initialized.result.instructions, /do not update the browser/)
-    assert.match(initialized.result.instructions, /look3_preview_open/)
+    assert.match(initialized.result.instructions, /qxqy_preview_open/)
     assert.ok(initialized.result.capabilities.tools)
     server.notify('notifications/initialized')
 
     const listed = await server.request('tools/list')
     const names = listed.result.tools.map((tool) => tool.name)
     assert.deepEqual(names, [
-      'look3_script_sync',
-      'look3_project_open', 'look3_project_save', 'look3_studio_get', 'look3_studio_patch',
-      'look3_studio_transaction', 'look3_studio_history', 'look3_studio_template',
-      'look3_animation_set', 'look3_animation_export', 'look3_studio_export',
-      'look3_studio_play', 'look3_studio_ui_screenshot', 'look3_studio_play_screenshot', 'look3_studio_load',
-      'look3_gia_inspect', 'look3_gil_inspect', 'look3_gil_export',
-      'look3_preview_status', 'look3_preview_open',
+      'qxqy_script_sync',
+      'qxqy_project_open', 'qxqy_project_save', 'qxqy_studio_get', 'qxqy_studio_patch',
+      'qxqy_studio_transaction', 'qxqy_studio_history', 'qxqy_studio_template',
+      'qxqy_animation_set', 'qxqy_animation_export', 'qxqy_studio_export',
+      'qxqy_studio_play', 'qxqy_studio_ui_screenshot', 'qxqy_studio_play_screenshot', 'qxqy_studio_load',
+      'qxqy_gia_inspect', 'qxqy_gil_inspect', 'qxqy_gil_export',
+      'qxqy_preview_status', 'qxqy_preview_open',
     ])
 
     const archives = await server.request('tools/call', {
-      name: 'look3_studio_load',
+      name: 'qxqy_studio_load',
       arguments: {},
     })
     assert.deepEqual(archives.result.structuredContent.archives, [])
 
-    const opened = await server.request('tools/call', { name: 'look3_project_open', arguments: {} })
+    const opened = await server.request('tools/call', { name: 'qxqy_project_open', arguments: {} })
     assert.equal(opened.result.isError, undefined)
     const handle = opened.result.structuredContent.handle
 
-    const got = await server.request('tools/call', { name: 'look3_studio_get', arguments: { handle } })
+    const got = await server.request('tools/call', { name: 'qxqy_studio_get', arguments: { handle } })
     const revision = got.result.structuredContent.version
     const patched = await server.request('tools/call', {
-      name: 'look3_studio_patch',
+      name: 'qxqy_studio_patch',
       arguments: { handle, op: { op: 'renameSave', name: 'MCP test', expectedRevision: revision } },
     })
     assert.equal(patched.result.structuredContent.save.name, 'MCP test')
 
     const syncConfig = { version: 1, workspaceDir: '', clientImportRoot: join(workspace, 'client'), clientSubdir: '' }
     const configured = await server.request('tools/call', {
-      name: 'look3_script_sync', arguments: { handle, action: 'configure', args: { config: syncConfig, expectedRevision: patched.result.structuredContent.version } },
+      name: 'qxqy_script_sync', arguments: { handle, action: 'configure', args: { config: syncConfig, expectedRevision: patched.result.structuredContent.version } },
     })
     assert.deepEqual(configured.result.structuredContent.scriptSync, syncConfig)
-    const refused = await server.request('tools/call', { name: 'look3_script_sync', arguments: { handle, action: 'apply', args: { confirmed: true } } })
+    const refused = await server.request('tools/call', { name: 'qxqy_script_sync', arguments: { handle, action: 'apply', args: { confirmed: true } } })
     assert.equal(refused.result.isError, true)
 
     const saved = await server.request('tools/call', {
-      name: 'look3_project_save',
+      name: 'qxqy_project_save',
       arguments: { handle, path: 'nested/test.save.json' },
     })
     assert.ok(saved.result.structuredContent, JSON.stringify(saved))
@@ -125,7 +125,7 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
     assert.deepEqual(savedJson.scriptSync, syncConfig)
 
     const screenshot = await server.request('tools/call', {
-      name: 'look3_studio_ui_screenshot',
+      name: 'qxqy_studio_ui_screenshot',
       arguments: { handle },
     })
     assert.equal(screenshot.result.content[1].type, 'image')
@@ -133,17 +133,17 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
     assert.ok(screenshot.result.content[1].data.length > 100)
 
     const started = await server.request('tools/call', {
-      name: 'look3_studio_play',
+      name: 'qxqy_studio_play',
       arguments: { handle, action: 'start', args: {} },
     })
     assert.equal(started.result.structuredContent.running, true)
     const playScreenshot = await server.request('tools/call', {
-      name: 'look3_studio_play_screenshot',
+      name: 'qxqy_studio_play_screenshot',
       arguments: { handle },
     })
     assert.equal(playScreenshot.result.content[1].type, 'image')
     const stopped = await server.request('tools/call', {
-      name: 'look3_studio_play',
+      name: 'qxqy_studio_play',
       arguments: { handle, action: 'stop', args: {} },
     })
     assert.equal(stopped.result.structuredContent.running, false)
@@ -158,7 +158,7 @@ test('tool failures are returned as MCP isError results', async () => {
   const server = startServer(workspace)
   try {
     const result = await server.request('tools/call', {
-      name: 'look3_studio_get',
+      name: 'qxqy_studio_get',
       arguments: { handle: 'missing' },
     })
     assert.equal(result.result.isError, true)
@@ -182,9 +182,9 @@ async function clockFixture(t) {
     assert.notEqual(result.isError, true, JSON.stringify(result))
     return result.structuredContent
   }
-  const { handle } = await call('look3_project_open', {})
-  const snapshot = await call('look3_studio_get', { handle })
-  await call('look3_studio_patch', { handle, op: {
+  const { handle } = await call('qxqy_project_open', {})
+  const snapshot = await call('qxqy_studio_get', { handle })
+  await call('qxqy_studio_patch', { handle, op: {
     op: 'addScript', path: 'clock.lua', controlId: 'n1', controlAsset: 'server-control-template',
     expectedRevision: snapshot.version, source: `
 local elapsed = 0
@@ -196,7 +196,7 @@ function OnUpdate(dt)
   script.object:GetChild("文本框").text = string.format("%.2f", elapsed)
 end`,
   } })
-  const play = (action, args = {}) => call('look3_studio_play', { handle, action, args })
+  const play = (action, args = {}) => call('qxqy_studio_play', { handle, action, args })
   return { workspace, raw, call, handle, play }
 }
 
@@ -215,7 +215,7 @@ test('MCP manual clock advances only on step, including across screenshots and p
   assert.equal(step.frame, 1)
   assert.equal(step.tree[0].children.find(node => node.kind === 'textbox').text, '2.00')
   await delay(250)
-  const image = await call('look3_studio_play_screenshot', { handle })
+  const image = await call('qxqy_studio_play_screenshot', { handle })
   assert.equal(image.time, 2)
   assert.equal(image.frame, 1)
   assert.equal(image.clockMode, 'manual')
@@ -263,7 +263,7 @@ test('MCP realtime is opt-in, pauses correctly and preserves mode on device chan
   assert.equal(restarted.clockMode, 'manual', 'a fresh MCP start returns to its default')
   assert.equal(restarted.audioMuted, true)
   for (const action of ['start', 'device']) {
-    const result = await raw('look3_studio_play', { handle, action, args: { canvasId: 'pc-16-9', clockMode: 'invalid' } })
+    const result = await raw('qxqy_studio_play', { handle, action, args: { canvasId: 'pc-16-9', clockMode: 'invalid' } })
     assert.equal(result.isError, true)
     assert.match(result.content[0].text, /clockMode must be/)
   }
@@ -275,7 +275,7 @@ test('MCP realtime is opt-in, pauses correctly and preserves mode on device chan
 
 test('MCP stop/load/start uses updated inline and file-backed scripts (#5.3)', { timeout: 15000 }, async t => {
   const { workspace, call, handle, play } = await clockFixture(t)
-  await call('look3_project_save', { handle, path: 'reload.save.json' })
+  await call('qxqy_project_save', { handle, path: 'reload.save.json' })
   const path = join(workspace, 'reload.save.json')
   const archive = JSON.parse(readFileSync(path, 'utf8'))
   for (const sourceKind of ['inline', 'file']) {
@@ -286,7 +286,7 @@ test('MCP stop/load/start uses updated inline and file-backed scripts (#5.3)', {
       writeFileSync(join(workspace, 'clock.lua'), sourceKind === 'inline' ? 'error("inline source must win")' : source)
       writeFileSync(path, JSON.stringify(archive))
       await play('stop')
-      await call('look3_studio_load', { handle, path: 'reload.save.json' })
+      await call('qxqy_studio_load', { handle, path: 'reload.save.json' })
       const started = await play('start')
       assert.equal(started.mountError, null)
       assert.deepEqual(started.logs.map(row => row.text), [marker])
