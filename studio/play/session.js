@@ -1,5 +1,5 @@
 import { createRuntime, walkControls as walk, layoutGrid, controlSize } from 'qxqy-lua-runtime'
-import { createServer, normalizePlayerCount, normalizePlayerIndex } from 'qxqy-server'
+import { createServer, luaValueFromJson, luaValueToJson, normalizePlayerCount, normalizePlayerIndex } from 'qxqy-server'
 import { compileProject } from './compile.js'
 import { assertLosslessJson } from '../json.js'
 import { CANVAS_PRESETS, imagePrimitive } from '../constants.js'
@@ -1138,20 +1138,21 @@ export function injectPlayPointer(session, type, x, y, options = {}) {
 
 export function setPlayVar(session, entityType, name, value) {
   if (!session?.server) throw new Error('play session has no server')
-  remember(session, { kind: 'serverSet', payload: { entityType, name, value, playerIndex: session.viewPlayerIndex } })
-  return session.server.setVar(entityType, name, value, { playerIndex: session.viewPlayerIndex })
+  const decoded = luaValueFromJson(value)
+  remember(session, { kind: 'serverSet', payload: { entityType, name, value: decoded, playerIndex: session.viewPlayerIndex } })
+  return session.server.setVar(entityType, name, decoded, { playerIndex: session.viewPlayerIndex })
 }
 
 export function getPlayVar(session, entityType, name) {
   if (!session?.server) throw new Error('play session has no server')
-  const value = session.server.getVar(entityType, name, { playerIndex: session.viewPlayerIndex })
-  return value === undefined ? null : value
+  return luaValueToJson(session.server.getVar(entityType, name, { playerIndex: session.viewPlayerIndex }))
 }
 
 export function sendPlaySignal(session, name, params = [], target = 'PlayerSelf') {
   if (!session?.server) throw new Error('play session has no server')
-  remember(session, { kind: 'serverSend', payload: { name, params, target, playerIndex: session.viewPlayerIndex } })
-  return session.server.sendToClient(name, params, { target, playerIndex: session.viewPlayerIndex })
+  const decoded = luaValueFromJson(params)
+  remember(session, { kind: 'serverSend', payload: { name, params: decoded, target, playerIndex: session.viewPlayerIndex } })
+  return session.server.sendToClient(name, decoded, { target, playerIndex: session.viewPlayerIndex })
 }
 
 export function playAdapter(session) {

@@ -241,10 +241,6 @@ export function projectRectSpace(spatial) {
   return { a: clean(spatial[0]), b: clean(spatial[4]), c: clean(spatial[1]), d: clean(spatial[5]), tx: clean(spatial[3]), ty: clean(spatial[7]) }
 }
 
-/**
- * Maps a node's untransformed parent-space rectangle to its own transformed
- * space. Scale and rotation are both about the RectTransform pivot.
- */
 export function localRectMatrix(box, transform) {
   return rectPose(box, transform, false, null, false).matrix
 }
@@ -266,8 +262,9 @@ export function rectScenePose(box, transform, parentBox, parentSpatial) {
 }
 
 /**
- * Produces a world matrix for one RectTransform. `parentMatrix` is the final
- * transform of its parent; its layout rect remains deliberately unscaled.
+ * 本地保留（上游 234df64 已删）：`studio/look2/preview.js` 仍按「父矩阵 ∘ 自身矩阵」
+ * 的两步式取世界矩阵，上游把该路径整体换成了 composeRectSpace 的空间矩阵。
+ * look2 目录在上游已不存在，删掉这个导出会让本地 look2 直接不可用。
  */
 export function composeRectMatrix(parentMatrix, box, transform) {
   return multiplyMatrix(parentMatrix || identityMatrix(), localRectMatrix(box, transform))
