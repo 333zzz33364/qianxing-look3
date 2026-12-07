@@ -8,7 +8,7 @@ export function createEditorFooter(React, { updatePath = '', languagePath = '' }
     const [busy, setBusy] = React.useState(false)
     React.useEffect(() => {
       const unsubscribe = subscribeLocale(value => setLocale(value))
-      void loadSystemLanguage({ url: languagePath }).then(() => localizePage())
+      void loadSystemLanguage(languagePath || undefined).then(() => localizePage())
       return unsubscribe
     }, [])
     React.useEffect(() => { localizePage() }, [locale, status])
@@ -28,8 +28,8 @@ export function createEditorFooter(React, { updatePath = '', languagePath = '' }
       h('span', { className: 'qxsim-footer-note' }, status || t('更新检查仅读取发布信息，不会自动安装。')),
       h('span', { className: 'spacer' }),
       h('label', { className: 'qxsim-footer-language' }, h('span', null, t('语言')), h('select', {
-        value: locale, 'aria-label': t('语言'), onChange: event => setLanguagePreference(event.target.value),
-      }, h('option', { value: 'zh-CN' }, t('中文')), h('option', { value: 'en-US' }, t('English')))),
+        value: getLanguagePreference(), 'aria-label': t('语言'), onChange: event => setLanguagePreference(event.target.value),
+      }, h('option', { value: 'auto' }, t('自动（系统语言）')), h('option', { value: 'zh' }, t('中文')), h('option', { value: 'en' }, t('English')))),
       h('button', { className: 'qxsim-action', type: 'button', disabled: busy || !updatePath, onClick: checkUpdates }, t('检查更新')))
   }
 }
