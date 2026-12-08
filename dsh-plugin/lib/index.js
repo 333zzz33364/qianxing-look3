@@ -31,7 +31,7 @@ const MAX_BODY_BYTES = 64 * 1024 * 1024
 const MAX_SESSIONS = 32
 const SCREENSHOT_TIMEOUT_MS = 60_000
 // Keep the bundled plugin self-contained; bump with the root package version.
-const PRODUCT_VERSION = '3.7.0'
+const PRODUCT_VERSION = '3.7.1'
 const imageSource = createImageSource(process.env.LOOK3_ASSET_CACHE || process.env.LOOK2_ASSET_CACHE || join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'look3-image-cache'))
 
 // DSH only adapts session-specific concerns (touch bookkeeping, JSON-string
