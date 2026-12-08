@@ -31,12 +31,12 @@ export function maskScenes() {
   }
 }
 
-// x=80.5 lies 10.5 units inside a 20-unit linear feather: alpha round(255*.525)=134.
-// Nested compositing yields round(134*.525)=70; independent sibling groups yield 198.
+// x=80.5 lies 10.5 units inside the calibrated 16.6-unit smooth ramp: alpha 177.
+// Nested compositing yields 123; independent sibling groups yield 231.
 export const maskSamples = [[60, 80], [80, 80], [100, 80], [120, 80], [150, 80]]
 export const maskAlphas = {
-  single: [0, 134, 255, 255, 249], opaqueParent: [0, 134, 255, 255, 249], overlap: [0, 134, 255, 255, 249], renderGroup: [0, 134, 255, 255, 249],
-  nested: [0, 70, 255, 255, 243], siblings: [0, 198, 255, 255, 255],
+  single: [0, 177, 255, 255, 255], opaqueParent: [0, 177, 255, 255, 255], overlap: [0, 177, 255, 255, 255], renderGroup: [0, 177, 255, 255, 255],
+  nested: [0, 123, 255, 255, 255], siblings: [0, 231, 255, 255, 255],
   zeroWidth: [0, 0, 0, 0, 0], zeroHeight: [0, 0, 0, 0, 0], grid: [0, 0, 255, 255, 0],
 }
 

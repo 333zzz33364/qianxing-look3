@@ -583,9 +583,16 @@ export class PixiPlayRenderer {
   }
 
   updateImageMask(root, item, width, height) {
-    const spec = item.kind === 'image' ? imageMaskSpec({ ...item, sourceWidth: width, sourceHeight: height },
-      IDENTITY, { contour: this.contourMask }) : null
     const projected = item.projectedMatrix
+    let spec = null
+    if (item.kind === 'image' && item.enableMask === true) {
+      const world = root.getGlobalTransform(new Matrix())
+      if (projected) world.append(this.scratch.set(projected.a, -projected.b, -projected.c, projected.d, 0, 0))
+      spec = imageMaskSpec({ ...item, sourceWidth: width, sourceHeight: height }, world, { contour: this.contourMask })
+    }
+    // The texture is local. World scale only converts Pixel feather widths;
+    // translation/rotation alone must not invalidate its raster cache.
+    if (spec) spec.matrix = IDENTITY
     const hard = spec !== null && isHardRectMask(spec)
     const empty = !(width > 0 && height > 0) || (projected != null && !hasPlaneArea(projected)) || (hard && spec.reverseMaskArea)
     const key = spec ? JSON.stringify([spec, empty]) : ''
@@ -659,8 +666,12 @@ export class PixiPlayRenderer {
       else root.disableRenderGroup?.()
       root.__group = group
     }
-    this.updateNode(root, item, { nested: item.parent != null })
     this.attachNode(root, item)
+    this.updateNode(root, item, { nested: item.parent != null })
+    const maskTransformKey = JSON.stringify([item.parent ?? null, root.scale.x, root.scale.y,
+      root.skew.x, root.skew.y, root.rotation])
+    root.__maskTransformChanged = root.__maskTransformKey !== maskTransformKey
+    root.__maskTransformKey = maskTransformKey
     root.__sceneItem = item
     root.__flat = false
     this.trackClipParent(root, item.clipToParent ? item.parent : null)
@@ -677,6 +688,19 @@ export class PixiPlayRenderer {
     this.clipChildren ||= new Map()
     if (!this.clipChildren.has(parentId)) this.clipChildren.set(parentId, new Set())
     this.clipChildren.get(parentId).add(root)
+  }
+
+  refreshMaskTransforms(root, visited) {
+    if (!root || root.destroyed || visited.has(root)) return
+    visited.add(root)
+    const item = root.__sceneItem
+    if (item?.kind === 'image' && item.enableMask) {
+      this.updateImageMask(root, item, Math.max(0, finite(item.sourceWidth, finite(item.width))),
+        Math.max(0, finite(item.sourceHeight, finite(item.height))))
+    }
+    for (const child of root.__imageContent?.children || root.children) {
+      if (child.__sceneItem) this.refreshMaskTransforms(child, visited)
+    }
   }
 
   updateViewportClip(root) {
@@ -749,6 +773,14 @@ export class PixiPlayRenderer {
       if (!this.nodes.has(item.id)) this.createNode(item, { group: item.group === true })
     }
     for (let i = 0; i < (list || []).length; i += 1) this.upsertSceneNode(list[i])
+    // Parent-only scaling/reparenting also changes descendants' local Pixel
+    // widths. Translation/appearance updates need no descendant scan.
+    // Visit affected subtrees after all new parents are attached.
+    const masks = new Set()
+    for (const item of list || []) {
+      const root = this.nodes.get(item?.id)
+      if (root?.__maskTransformChanged) this.refreshMaskTransforms(root, masks)
+    }
     // Only changed nodes and children clipped to a changed parent can need a
     // new viewport mask. Parent-only size changes must still reach those children.
     for (const item of list || []) {

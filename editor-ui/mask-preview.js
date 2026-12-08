@@ -33,7 +33,7 @@ export function createMaskedControls(React) {
       canvas.height = Math.max(1, Math.ceil(height * scale))
       paintMaskCanvas(canvas, mask, asset)
       return canvas.toDataURL('image/png')
-    }, [empty, hard, width, height, featherX, featherY, mask.primitive, mask.imageType, mask.reverseMaskArea, asset])
+    }, [empty, hard, width, height, featherX, featherY, mask.softEdgeMode, mask.primitive, mask.imageType, mask.reverseMaskArea, asset])
     if (empty) return null
     const tx = m.tx - m.a * width / 2 + m.c * height / 2
     const ty = canvasHeight - m.ty + m.b * width / 2 - m.d * height / 2

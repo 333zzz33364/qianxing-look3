@@ -1,11 +1,35 @@
 import { rasterizeSlices, resolveImageType } from '../assets/image-stretch.js'
 import { drawPrimitiveShape } from '../assets/primitives.js'
 
-// Preview geometry and scanline feathering aligned with the image editor
-// (103025f, maskShapes.ts / maskPreview.ts). These are not native shader laws.
+// Preview geometry and feathering aligned with the image editor's maskPreview.ts.
+// FEATHER-02: Pixel fades act on the control rectangle and multiply texture alpha;
+// sloped contours and holes do not start another ramp. Percentage is uncalibrated.
 
-export function featherMaskAlpha(alpha, width, height, featherX, featherY) {
+export function featherAxisCoverage(distance, span, mode = 'Pixel') {
+  if (distance <= 0) return 0
+  if (!(span > 0)) return 1
+  if (mode === 'Percentage') return Math.min(1, distance / span)
+  // FEATHER-01 display calibration; never convert saved or exported parameters.
+  const t = Math.min(1, distance / (span * .83))
+  return t * t * (3 - 2 * t)
+}
+
+export function featherMaskAlpha(alpha, width, height, featherX, featherY, mode = 'Pixel', padding = 0) {
   if (!(featherX > 0 || featherY > 0)) return alpha.slice()
+  if (mode !== 'Percentage') {
+    const result = new Uint8ClampedArray(alpha.length)
+    const horizontal = Float64Array.from({ length: width }, (_, x) =>
+      featherAxisCoverage(Math.min(x + .5 - padding, width - padding - x - .5), featherX, mode))
+    for (let y = 0; y < height; y++) {
+      const vertical = featherAxisCoverage(Math.min(y + .5 - padding, height - padding - y - .5), featherY, mode)
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x
+        result[i] = Math.round(alpha[i] * horizontal[x] * vertical)
+      }
+    }
+    return result
+  }
+  // Legacy Percentage approximation: scan inward from transparent texels.
   const result = new Float32Array(alpha.length)
   for (let i = 0; i < alpha.length; i++) result[i] = alpha[i] / 255
   const scan = (horizontal, feather) => {
@@ -34,7 +58,7 @@ export function maskRasterSize(mask) {
 
 export function rasterizeMask(mask, createCanvas, asset) {
   const { width, height } = maskRasterSize(mask)
-  // Transparent padding makes the outer contour and internal holes equal edges.
+  // Transparent padding supports bilinear sampling at the control boundary.
   const canvas = createCanvas(width + 2, height + 2), ctx = canvas.getContext('2d')
   ctx.translate(1, 1)
   ctx.fillStyle = '#fff'
@@ -52,7 +76,8 @@ export function rasterizeMask(mask, createCanvas, asset) {
   const alpha = new Uint8ClampedArray(canvas.width * canvas.height)
   for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3]
   return { width, height, alpha: featherMaskAlpha(alpha, canvas.width, canvas.height,
-    mask.width > 0 ? mask.featherX * width / mask.width : 0, mask.height > 0 ? mask.featherY * height / mask.height : 0) }
+    mask.width > 0 ? mask.featherX * width / mask.width : 0, mask.height > 0 ? mask.featherY * height / mask.height : 0,
+    mask.softEdgeMode ?? 'Pixel', 1) }
 }
 
 export function sampleMaskRaster(x, y, mask, raster) {

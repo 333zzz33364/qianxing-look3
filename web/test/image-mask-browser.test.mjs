@@ -83,7 +83,7 @@ renderer.ready.then(() => window.ready = true);
   }
   await check(contourScene('ring', { reverseMaskArea: true, sourceWidth: 0 }), contourSamples.map(() => 0), false, contourSamples)
   const inverseSoft = contourScene('rect', { reverseMaskArea: true, enableSoftEdge: true, softEdgeWidthX: 20 })
-  for (const flat of [false, true]) await check(inverseSoft, [0, 121, 0, 0, 6], flat)
+  for (const flat of [false, true]) await check(inverseSoft, [0, 78, 0, 0, 0], flat)
   for (const angle of [0, 45, 90]) {
     const disjoint = disjointReverseMaskScene(angle)
     for (const flat of [false, true]) await check(disjoint, [0, 0], flat, [[164, 80], [76, 80]])
@@ -94,7 +94,7 @@ renderer.ready.then(() => window.ready = true);
   rotated.nodes[2].sourceHeight = 140
   // (80,50) is inside the screen bounds but outside the rotated rectangle;
   // (148,51) is 9.7 units inside the right feather in mask-local coordinates.
-  for (const flat of [false, true]) await check(rotated, [0, 131, 0], flat, [[80, 50], [148, 51], [120, 80]])
+  for (const flat of [false, true]) await check(rotated, [0, 96, 0], flat, [[80, 50], [148, 51], [120, 80]])
   const percentage = contourScene('rect', { enableSoftEdge: true, softEdgeMode: 'Percentage', horizontalSoftRange: 100, verticalSoftRange: 100 })
   // The two edge samples are 10.5 units into the mask; range 60 gives a 20-unit feather on a 100-unit side.
   const percentageSamples = [[60, 80], [80, 80], [120, 40], [120, 80]]
@@ -117,13 +117,13 @@ renderer.ready.then(() => window.ready = true);
   const artwork = radial.nodes.at(-1)
   Object.assign(artwork, { sourceWidth: 100, sourceHeight: 60, fillType: 'Radial360', fillRadialType: 'Top', fillAmount: .75 })
   const fillSamples = [[90, 65], [150, 65], [90, 95], [150, 95], [128, 94], [75, 95], [164, 95]]
-  await check(radial, [0, 134, 121, 134, 0, 0, 0], false, fillSamples)
+  await check(radial, [0, 100, 78, 100, 0, 0, 0], false, fillSamples)
   const turned = { format: 'tree-v1', reset: false, changed: [{ ...artwork, fillRadialType: 'Right' }] }
   const filled = await browser.evaluate(`window.sample(${JSON.stringify(turned)},false,${JSON.stringify(fillSamples)})`)
-  for (const [i, alpha] of [121, 0, 121, 134, 0, 0, 0].entries()) {
+  for (const [i, alpha] of [78, 0, 78, 100, 0, 0, 0].entries()) {
     assert.ok(Math.abs(filled[i][3] - alpha) <= 2, `changing only the origin updates the GPU clip at ${fillSamples[i]}`)
   }
-  await check(radial, [0, 134, 121, 134, 0, 0, 0], true, fillSamples)
+  await check(radial, [0, 100, 78, 100, 0, 0, 0], true, fillSamples)
   const contour = contourScene('circle')
   await check(contour, contourAlphas.circle, false, contourSamples)
   const baseMask = contour.nodes.find(n => n.id === 'mask')
@@ -139,7 +139,7 @@ renderer.ready.then(() => window.ready = true);
   await check(grid, maskAlphas.grid)
   const item = grid.nodes.find(n => n.id === 'mask')
   for (const [extra, alpha] of [
-    [{ softEdgeWidthX: 40 }, [0, 0, 194, 255, 0]],
+    [{ softEdgeWidthX: 40 }, [0, 0, 250, 255, 0]],
     [{ sourceWidth: 0 }, [0, 0, 0, 0, 0]],
     [{}, maskAlphas.grid],
     [{ enableMask: false }, maskAlphas.grid],
@@ -184,7 +184,7 @@ renderer.ready.then(() => window.ready = true);
   mask.projectedMatrix = plane(.4, -15)
   face.projectedMatrix = plane(1)
   const projectedSamples = [[89, 80], [112, 80], [121, 80], [128, 80], [135, 80]]
-  for (const flat of [true, false]) await check(projected, [0, 255, 112, 0, 0], flat, projectedSamples)
+  for (const flat of [true, false]) await check(projected, [0, 216, 29, 0, 0], flat, projectedSamples)
   await browser.evaluate(`window.tiltMaskTexture = renderer.nodes.get('mask').__imageMask.texture;void 0`)
   const deltaAlphas = async changed => {
     const delta = { format: 'tree-v1', reset: false, changed }
@@ -194,7 +194,7 @@ renderer.ready.then(() => window.ready = true);
   // Projection-only movement must not rebuild the soft edge raster.
   mask.projectedMatrix = plane(.4, -7)
   const movedAlphas = await deltaAlphas([mask])
-  for (const [i, alpha] of [0, 255, 255, 143, 0].entries()) {
+  for (const [i, alpha] of [0, 255, 198, 46, 0].entries()) {
     assert.ok(Math.abs(movedAlphas[i] - alpha) <= 2, `moved mask alpha at ${projectedSamples[i]}`)
   }
   assert.equal(await browser.evaluate(`renderer.nodes.get('mask').__imageMask.texture === tiltMaskTexture`), true)

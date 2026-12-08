@@ -14,11 +14,13 @@ import { applyMatrix, invertMatrix } from '../ui/layout.js'
 import { imagePrimitive } from '../constants.js'
 import { imageSourceName } from '../assets/catalog.js'
 import { imageFillSpec, imageMaskBaseCoverage } from './image-geometry.js'
-import { rasterizeMask, sampleMaskRaster } from './image-mask-raster.js'
+import { featherAxisCoverage, rasterizeMask, sampleMaskRaster } from './image-mask-raster.js'
 
 export { imageMaskBaseCoverage }
 
 const nonnegative = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0
+const maskAxisScale = matrix => ({ x: Math.max(1e-8, Math.hypot(matrix.a, matrix.b)),
+  y: Math.max(1e-8, Math.hypot(matrix.c, matrix.d)) })
 // GIA exports the enum as `Name`, site JSON as a raw string, and both casings
 // exist in stored projects.
 const normalized = value => String(value?.Name ?? value?.name ?? value ?? '').toLowerCase()
@@ -36,6 +38,7 @@ export function imageMaskSpec(item, matrix, options = {}) {
   const edge = (size, range) => size * (1 - Math.max(0, Math.min(100, Number(range ?? 85))) / 100) / 2
   const sprite = options.contour === true
   const reverseMaskArea = item.reverseMaskArea === true || item.reverseMask === true
+  const scale = maskAxisScale(matrix)
   return {
     id: item.id,
     matrix,
@@ -54,8 +57,8 @@ export function imageMaskSpec(item, matrix, options = {}) {
     softEdgeWidthY: rawY,
     horizontalSoftRange: rangeX,
     verticalSoftRange: rangeY,
-    featherX: soft && percent ? edge(width, rangeX) : rawX,
-    featherY: soft && percent ? edge(height, rangeY) : rawY,
+    featherX: soft && percent ? edge(width, rangeX) : rawX / scale.x,
+    featherY: soft && percent ? edge(height, rangeY) : rawY / scale.y,
     composition: percent ? 'multiply' : 'min',
     contour: sprite,
     imageKey: sprite && typeof options.imageKey === 'string' ? options.imageKey : '',
@@ -78,17 +81,9 @@ export function imageMaskCoverage(localX, localY, mask, raster) {
   const width = nonnegative(mask?.width)
   const height = nonnegative(mask?.height)
   if (!(Math.abs(localX) < width / 2 && Math.abs(localY) < height / 2)) return 0
-  const fade = (distance, feather) => {
-    if (distance <= 0) return 0
-    if (!(feather > 0) || distance >= feather) return 1
-    return distance / feather
-  }
-  const coverage = mask?.primitive && mask.primitive !== 'rect' ? sampleMaskRaster(localX, localY, mask, raster) : Math.min(
-    fade(localX + width / 2, mask.featherX),
-    fade(width / 2 - localX, mask.featherX),
-    fade(localY + height / 2, mask.featherY),
-    fade(height / 2 - localY, mask.featherY),
-  )
+  const coverage = mask?.primitive && mask.primitive !== 'rect' ? sampleMaskRaster(localX, localY, mask, raster)
+    : featherAxisCoverage(width / 2 - Math.abs(localX), mask.featherX, mask.softEdgeMode)
+      * featherAxisCoverage(height / 2 - Math.abs(localY), mask.featherY, mask.softEdgeMode)
   return mask?.reverseMaskArea ? 1 - coverage : coverage
 }
 
@@ -144,15 +139,17 @@ export function maskedPaintScene(items) {
       if (entry.mask) {
         const mask = entry.mask
         const fill = mask.fill
+        const scale = maskAxisScale(mask.matrix)
         const soft = mask.enableSoftEdge === true ||
           (mask.enableSoftEdge == null && (mask.featherX > 0 || mask.featherY > 0))
         nodes.push({ id, parent, z, group: false, kind: 'image', primitive: mask.primitive || 'rect',
           imageColor: 0, imageId: mask.imageId, imageSource: mask.imageSource, imageType: mask.imageType,
           reverseMaskArea: mask.reverseMaskArea,
           sourceWidth: mask.width, sourceHeight: mask.height, matrix: relativeMatrix(parentWorld, mask.matrix),
-          enableMask: true, enableSoftEdge: soft, softEdgeMode: mask.softEdgeMode,
-          softEdgeWidthX: mask.softEdgeWidthX, softEdgeWidthY: mask.softEdgeWidthY,
-          horizontalSoftRange: mask.horizontalSoftRange, verticalSoftRange: mask.verticalSoftRange,
+          enableMask: true, enableSoftEdge: soft, softEdgeMode: mask.softEdgeMode ?? 'Pixel',
+          softEdgeWidthX: mask.featherX * scale.x, softEdgeWidthY: mask.featherY * scale.y,
+          horizontalSoftRange: mask.width > 0 ? 100 * (1 - 2 * mask.featherX / mask.width) : 100,
+          verticalSoftRange: mask.height > 0 ? 100 * (1 - 2 * mask.featherY / mask.height) : 100,
           enableFill: Boolean(fill), fillType: fill?.type || 'Unused', fillAmount: fill?.amount ?? 1,
           fillHorizontalType: fill?.horizontalType || 'left', fillVerticalType: fill?.verticalType || 'bottom',
           fillRadial90Type: fill?.radial90Type || 'bottomleft', fillRadialType: fill?.radialType || 'bottom',
