@@ -10,6 +10,7 @@ import { drawPrimitiveShape } from './assets/primitives.js'
 import { rectClipPolygon, scrollBarGeometry } from './play/scroll-geometry.js'
 import { localFontStack } from './host/local-font.js'
 import { textLayout } from './play/text-layout.js'
+import { textAnchor } from './play/text-alignment.js'
 import { drawRichText } from './play/rich-text-paint.js'
 import { drawKeyHint } from './play/key-hint-paint.js'
 
@@ -126,8 +127,7 @@ function drawTextItem(ctx, item, width, height) {
   }
   const font = layout.fontSize
   const color = argb(item.fontColor, 0xffffffff)
-  const horizontal = item.horizontalAlignment === 'Right' ? 1 : item.horizontalAlignment === 'Middle' ? 0.5 : 0
-  const vertical = item.verticalAlignment === 'Bottom' ? 1 : item.verticalAlignment === 'Middle' ? 0.5 : 0
+  const { x: horizontal, y: vertical } = textAnchor(item)
   ctx.save()
   ctx.beginPath()
   ctx.rect(-width / 2, -height / 2, width, height)
@@ -136,7 +136,7 @@ function drawTextItem(ctx, item, width, height) {
   ctx.fillStyle = cssColor(color)
   ctx.textAlign = horizontal === 1 ? 'right' : horizontal === 0.5 ? 'center' : 'left'
   const scroll = item.kind === 'textwindow' ? item.scroll : null
-  ctx.textBaseline = scroll ? 'top' : vertical === 1 ? 'bottom' : vertical === 0.5 ? 'middle' : 'top'
+  ctx.textBaseline = vertical === 1 ? 'bottom' : vertical === 0.5 ? 'middle' : 'top'
   if (item.enableOutline) {
     const outline = argb(item.outlineColor, 0xff000000)
     ctx.strokeStyle = cssColor(outline)
@@ -147,7 +147,7 @@ function drawTextItem(ctx, item, width, height) {
   const y = vertical === 0 ? -height / 2 : vertical === 1 ? height / 2 : 0
   const lines = scroll?.lines || layout.lines.slice(0, layout.visibleLineCount ?? layout.lines.length)
   const lineHeight = scroll?.lineHeight || layout.lineHeight
-  const startY = scroll ? -height / 2 - scroll.offset + (scroll.max > 0 ? 0 : vertical * (height - scroll.contentLength))
+  const startY = scroll ? -height / 2 - scroll.offset
     : vertical === 0.5 ? y - (lines.length - 1) * lineHeight / 2 : vertical === 1 ? y - (lines.length - 1) * lineHeight : y
   for (let i = 0; i < lines.length; i += 1) {
     const lineY = startY + i * lineHeight

@@ -10,6 +10,7 @@ import { imageAssetKey, imageSourceName } from '../assets/catalog.js'
 export { loadBrowserFont } from './browser-font.js'
 import { DEFAULT_FONT } from '../fonts.js'
 import { paintRichTextCanvas } from './rich-text-paint.js'
+import { textAnchor } from './text-alignment.js'
 import { keyHintSize, paintKeyHintCanvas } from './key-hint-paint.js'
 import { BrowserUIVfxPlayer } from './ui-vfx-player.js'
 // Pixi's default uniform sync uses Function().  Local Web intentionally has a
@@ -48,12 +49,6 @@ function affine(item) {
   return { a, b, c, d, tx, ty }
 }
 
-function textAnchor(item) {
-  const horizontal = item.horizontalAlignment === 'Right' ? 1 : item.horizontalAlignment === 'Middle' ? 0.5 : 0
-  const vertical = item.verticalAlignment === 'Bottom' ? 1 : item.verticalAlignment === 'Middle' ? 0.5 : 0
-  return { x: horizontal, y: vertical }
-}
-
 function textVisual(item, width, height, family) {
   const layout = item.textLayout
   const font = layout?.fontSize ?? Math.max(1, finite(item.fontSize, 12))
@@ -75,9 +70,9 @@ function textVisual(item, width, height, family) {
     text: slice ? slice.text : layout ? layout.lines.slice(0, layout.visibleLineCount ?? layout.lines.length).join('\n') : String(item.text || ''),
     style,
     anchorX: anchor.x,
-    anchorY: scroll ? 0 : anchor.y,
+    anchorY: anchor.y,
     x: scroll ? -width / 2 + 2 + anchor.x * scroll.textWidth : anchor.x === 0 ? -width / 2 + 2 : anchor.x === 1 ? width / 2 - 2 : 0,
-    y: scroll ? -height / 2 - scroll.offset + slice.y + (scroll.max > 0 ? 0 : anchor.y * (height - scroll.contentLength))
+    y: scroll ? -height / 2 - scroll.offset + slice.y
       : anchor.y === 0 ? -height / 2 : anchor.y === 1 ? height / 2 : 0,
   }
 }

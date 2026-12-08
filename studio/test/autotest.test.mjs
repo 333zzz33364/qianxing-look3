@@ -354,3 +354,53 @@ test('queue shorthand and unknown assert kinds are rejected instead of silently 
   const judged = evaluateAssert({ kind: 'log', contains: 'hit' }, { logs: [{ level: 'info', text: 'hit', time: 0 }] })
   assert.equal(judged.ok, true)
 })
+
+test('64-bit signal values survive rule forwarding, JSON snapshots and recorded replay', (t) => {
+  const studio = createStudio()
+  t.after(() => studio.playStop())
+  const max = { $int64: '9223372036854775807' }
+  const min = { $int64: '-9223372036854775808' }
+  studio.patch({ op: 'setServerLogic', logic: { rules: [{
+    signalName: 'WideInput',
+    actions: [
+      { kind: 'setCustomVariable', entityType: 'Level', name: 'Score', value: { fromSignalParam: 0 } },
+      { kind: 'sendClientScriptSignal', signalName: 'WideReply', params: [{ fromSignalParam: 0 }, { fromSignalParam: 1 }] },
+    ],
+  }] } })
+  studio.patch({ op: 'addScript', controlId: 'n1', controlAsset: 'server-control-template', path: 'wide', source: `
+function OnStart()
+  script:RegisterServerSignalHandler('WideStart', function(_, params)
+    assert(params[1] == math.maxinteger and params[2] == '9223372036854775807')
+    local signal = game.ServerSignal('WideInput')
+    signal:AddInt(params[1])
+    signal:AddIntList({math.mininteger, params[1], 7})
+    signal:SendSignal()
+  end)
+  script:RegisterServerSignalHandler('WideReply', function(_, params)
+    local score = game.GetGlobalCustomVariableValue(Enum.CustomVariableEntityType.Level, 'Score')
+    assert(score == 7)
+    assert(params[1] == math.maxinteger)
+    assert(params[2][1] == math.mininteger and params[2][2] == math.maxinteger and params[2][3] == 7)
+    print('wide round trip', params[1])
+  end)
+end
+` })
+  studio.playStart()
+  studio.playServerSet('Level', 'Score', 7)
+  assert.throws(() => studio.playServerSend('InvalidWide', [{ $int64: '9223372036854775808' }]), /outside the signed 64-bit range/)
+  const started = studio.playServerSend('WideStart', [max, '9223372036854775807'])
+  assert.deepEqual(started.server.inbound[0].params, [
+    { type: 'Int', value: max }, { type: 'IntList', value: [min, max, 7] },
+  ])
+  assert.equal(studio.playServerGet('Level', 'Score').value, 7)
+  assert.ok(started.serverLogs.some(row => row.text.includes('out of range 9223372036854775807')))
+
+  const saved = studio.playSaveCase({ asserts: [
+    { kind: 'log', contains: 'wide round trip\t9223372036854775807' },
+    { kind: 'signal', direction: 'outbound', name: 'WideReply', values: [max, [min, max, 7]] },
+    { kind: 'lua', source: 'assert(query.signals("inbound")[1].values[1] == math.maxinteger)' },
+  ] })
+  assert.deepEqual(saved.events.map(event => event.kind), ['serverSet', 'serverSend'])
+  const result = studio.playRunCase(JSON.parse(JSON.stringify(saved)))
+  assert.equal(result.passed, true, JSON.stringify(result.results))
+})

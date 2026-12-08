@@ -19,6 +19,7 @@ import { buildPlayLog, canStopInlinePlay, playLogFilename, playTargetGuide } fro
 import { normalizeImageMeta, rasterizeSlices, supportsImageStretch } from '../studio/assets/image-stretch.js'
 import { loadBrowserFont } from '../studio/play/browser-font.js'
 import { textLayout } from '../studio/play/text-layout.js'
+import { textAnchor } from '../studio/play/text-alignment.js'
 import { paintRichTextCanvas } from '../studio/play/rich-text-paint.js'
 import { DEFAULT_FONT } from '../studio/fonts.js'
 import { createFontSettings } from './font-settings.js'
@@ -2464,8 +2465,9 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
             h(StageRichText, { box, layout, scale: stageScale, fontFamily }))
         }
         const fontSize = Math.max(1, layout.fontSize * stageScale)
-        const horizontal = box.horizontalAlignment === 'Right' ? 'flex-end' : box.horizontalAlignment === 'Middle' ? 'center' : 'flex-start'
-        const vertical = box.verticalAlignment === 'Bottom' ? 'flex-end' : box.verticalAlignment === 'Middle' ? 'center' : 'flex-start'
+        const anchor = textAnchor(box)
+        const horizontal = anchor.x === 1 ? 'flex-end' : anchor.x === 0.5 ? 'center' : 'flex-start'
+        const vertical = anchor.y === 1 ? 'flex-end' : anchor.y === 0.5 ? 'center' : 'flex-start'
         const outline = box.enableOutline ? `${Math.max(1, fontSize * .12)}px ${rgbaCss(box.outlineColor)}` : 'none'
         return h('div', { className: 'look2-stage-text', style: { color: rgbaCss(box.fontColor), background: rgbaCss(box.bgColor), fontFamily, fontSize: `${fontSize}px`, lineHeight: `${layout.lineHeight * stageScale}px`, justifyContent: horizontal, alignItems: vertical, WebkitTextStroke: outline, paintOrder: 'stroke fill' } },
           h('span', { style: { flex: '0 0 auto', width: `${layout.textWidth * stageScale}px`, whiteSpace: 'pre', textAlign: box.horizontalAlignment === 'Right' ? 'right' : box.horizontalAlignment === 'Middle' ? 'center' : 'left' } }, layout.lines.join('\n')))

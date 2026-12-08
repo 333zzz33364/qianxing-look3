@@ -11,6 +11,7 @@ import { imageMaskFields } from './image-mask-fields.js'
 import { createUIVfxField } from './ui-vfx-field.js'
 import { controlTransformStyle } from './control-transform.js'
 import { createTextPreview } from './text-preview.js'
+import { textAnchor } from '../studio/play/text-alignment.js'
 import { createKeyHintPreview } from './key-hint-preview.js'
 import { createMaskedControls } from './mask-preview.js'
 import { GUID_MIN, GUID_MAX, isValidGuid } from '../studio/gia/guid.js'
@@ -695,7 +696,13 @@ export function createEditor(React, { api, playUrl, saveToWorkspace = false, upd
         style: { ...style, border: '1px solid #61b9ff', background: 'transparent', zIndex: 2 },
       }, kind !== 'container' ? ['tl', 'tr', 'bl', 'br'].map((pos) => e('i', { key: pos, className: `qxsim-handle ${pos}` })) : null)
       if (kind === 'image') Object.assign(style, shape(item.primitive, argb(item.imageColor, 0xffffffff)))
-      else if (textKind) { style.background = argb(item.bgColor, 0x00ffffff); style.justifyContent = item.horizontalAlignment === 'Right' ? 'flex-end' : item.horizontalAlignment === 'Middle' ? 'center' : 'flex-start'; style.alignItems = item.verticalAlignment === 'Bottom' ? 'flex-end' : item.verticalAlignment === 'Middle' ? 'center' : 'flex-start'; style.textShadow = item.enableOutline === false ? 'none' : `0 0 2px ${argb(item.outlineColor, 0xff000000)}` }
+      else if (textKind) {
+        const anchor = textAnchor(item)
+        style.background = argb(item.bgColor, 0x00ffffff)
+        style.justifyContent = anchor.x === 1 ? 'flex-end' : anchor.x === 0.5 ? 'center' : 'flex-start'
+        style.alignItems = anchor.y === 1 ? 'flex-end' : anchor.y === 0.5 ? 'center' : 'flex-start'
+        style.textShadow = item.enableOutline === false ? 'none' : `0 0 2px ${argb(item.outlineColor, 0xff000000)}`
+      }
       else if (kind === 'container') style.background = 'transparent'
       const content = kind === 'image' && item.primitive === 'sprite'
         ? e(ImagePreview, { key: imageAssetKey(item.imageId, item.imageSource), item })

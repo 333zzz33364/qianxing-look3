@@ -1,5 +1,6 @@
 import { DEFAULT_FONT } from '../fonts.js'
 import { richFont } from './rich-text.js'
+import { textAnchor } from './text-alignment.js'
 
 function cssColor(value) {
   const color = Number(value) >>> 0
@@ -11,13 +12,10 @@ function cssColor(value) {
 export function drawRichText(ctx, item, width, height, family = DEFAULT_FONT) {
   const layout = item.textLayout
   if (!layout?.richLines || width <= 0 || height <= 0) return
-  const horizontal = item.horizontalAlignment === 'Right' ? 1 : item.horizontalAlignment === 'Middle' ? 0.5 : 0
-  const vertical = item.verticalAlignment === 'Bottom' ? 1 : item.verticalAlignment === 'Middle' ? 0.5 : 0
-  const scroll = item.kind === 'textwindow' ? item.scroll : null
+  const { x: horizontal, y: vertical } = textAnchor(item)
   const count = layout.visibleLineCount ?? layout.richLines.length
   const contentHeight = layout.visibleContentHeight ?? layout.contentHeight
-  const top = item.kind === 'textwindow' && layout.contentHeight > height
-    ? -(scroll?.offset || 0) : vertical * (height - contentHeight)
+  const top = item.kind === 'textwindow' ? -(item.scroll?.offset || 0) : vertical * (height - contentHeight)
   ctx.save()
   ctx.beginPath(); ctx.rect(0, 0, width, height); ctx.clip()
   ctx.textAlign = 'left'
