@@ -4,10 +4,8 @@ import { sampleTrack, EASE_TYPES, TWEENABLE_FIELDS } from '../studio/look2/sampl
 import { copiedAnimationName, newAnimationName, validateAnimationName } from '../studio/look2/animation-names.js'
 import { previewAnimation, projectPreviewTreeForPlatform } from '../studio/look2/preview.js'
 import { createPrimitivePreviewSource } from './primitive-preview.js'
-import { applyStageImageMask, stageMaskKey } from './stage-image-mask.js'
 import { createResourcesPanel } from './look2-resources.js'
 import { createDraftCache } from './draft-cache.js'
-import { commitInputDraft, createInputDraft } from './input-draft.js'
 import { preparePlatformTransformEdit } from './platform-transform-edit.js'
 import { inspectorTransformChannels, setAbsoluteKeyframeValue, setTransformTrackValue, transformTrackValue, TRANSFORM_TRACK_PATHS } from './field-groups.js'
 import { applyInspectorToTransform, applyMatrix, computeRect, identityMatrix, invertMatrix, localRectMatrix, setAnchorPreset } from '../studio/ui/layout.js'
@@ -15,116 +13,29 @@ import { layoutTree } from '../studio/ui/inspector.js'
 import { projectCanvas } from '../studio/ui/canvas.js'
 import { REFERENCE_THEME, editorIcon } from './look2-theme.js'
 import { describeEditorError, emptyErrorLog, ERROR_LOG_CSS, loadErrorLog, saveErrorLog, updateErrorLog } from './error-log.js'
-import { buildPlayLog, canStopInlinePlay, playLogFilename, playTargetGuide } from './play-log.js'
-import { normalizeImageMeta, rasterizeSlices, supportsImageStretch } from '../studio/assets/image-stretch.js'
+import { buildPlayLog, canStopInlinePlay, playLogFilename } from './play-log.js'
 import { loadBrowserFont } from '../studio/play/browser-font.js'
 import { textLayout } from '../studio/play/text-layout.js'
 import { textAnchor } from '../studio/play/text-alignment.js'
-import { paintRichTextCanvas } from '../studio/play/rich-text-paint.js'
 import { DEFAULT_FONT } from '../studio/fonts.js'
 import { createFontSettings } from './font-settings.js'
 import { createPartialExportDialog, PARTIAL_EXPORT_CSS } from './partial-export.js'
-import { BrowserUIVfxPlayer } from '../studio/play/ui-vfx-player.js'
-import { centerMaskMatrix } from '../studio/play/image-mask.js'
 import { createKeyHintPreview } from './key-hint-preview.js'
 import { SIGNAL_PARAM_TYPES, createSignalParam, serializeSignalParams, signalParamHint } from './signal-params.js'
 import { easeTypeLabel } from './ease-labels.js'
 import { entityLabel, signalParamTypeLabel } from './enum-labels.js'
-import { imageAssetKey, imageAssetUrl, imageSourceName, isKnownImageId, isRemoteImage } from '../studio/assets/catalog.js'
-import { loadBrowserImageAsset, loadBrowserImageMetadata, refreshBrowserImage, subscribeImageRefresh } from '../studio/assets/browser.js'
+import { imageAssetUrl, isKnownImageId, isRemoteImage } from '../studio/assets/catalog.js'
+import { refreshBrowserImage } from '../studio/assets/browser.js'
+import {
+  DEFAULT_WORKSPACE, LOOK2_USAGE_STEPS, PLAY_TARGET_GUIDE, TREE_VIRTUAL_MIN,
+  appendAnimationEventLog, archivePath, archivesForWorkspace, collectCrossedAnimationEvents,
+  colorHex, colorObject, colorParts, download, downloadText, draftDbRequest,
+  groupWorkspaceArchives, isGilPath, planKeyframeDrag, playHelpTitle, replaceArchivePrefix, rgbaCss,
+} from './look2-helpers.js'
+import { createDraftInput } from './look2-draft-input.js'
+import { createStageWidgets } from './look2-stage-widgets.js'
 
-const PLAY_TARGET_GUIDE = playTargetGuide()
-const playHelpTitle = `${PLAY_TARGET_GUIDE.full.label}：${PLAY_TARGET_GUIDE.full.detail}\n${PLAY_TARGET_GUIDE.template.label}：${PLAY_TARGET_GUIDE.template.detail}\n${PLAY_TARGET_GUIDE.difference}`
-
-const LOOK2_USAGE_STEPS = [
-  '左侧控件树：「+ 添加控件」新建控件，单击行选择控件，也可在画布上双击选中。',
-  '中间画布：拖动控件摆放，用底部工具条移动／旋转／缩放；右上角可切换画布尺寸与缩放比例。',
-  '右侧属性面板：「基础」改位置、大小、状态，「运行时」查看运行字段，「脚本」挂载 Lua 脚本。',
-  '底部时间轴：双击空白添加关键帧，拖动菱形调整时间；右键属性轨道可添加关键帧或事件。',
-  '右上角「试玩」：选择试玩目标（完整界面／当前模板）后点「▶ 试玩」预览，Esc 退出全屏。',
-  '调试面板：查看运行日志、设置运行变量、发送服务端信号，并可「导出试玩日志」。',
-  '保存与导出：顶部「保存」把当前工程写入工作区；「导入 / 导出」下拉可选 JSON、GIA、完整存档等格式。',
-]
-
-// Plan a group drag before touching the archive. Clamp the shared offset rather
-// than every key separately, preserving spacing at the animation boundaries.
-export function planKeyframeDrag(animation, selectedKeys, requestedDelta, duration, frameRate, snapEnabled) {
-  const selected = new Map()
-  for (const item of selectedKeys || []) {
-    if (!selected.has(item.trackId)) selected.set(item.trackId, new Set())
-    selected.get(item.trackId).add(item.keyId)
-  }
-  const moving = (animation?.keyframeTracks || []).flatMap(track =>
-    (track.keyframes || []).filter(key => selected.get(track.id)?.has(key.id))
-      .map(key => ({ trackId: track.id, keyId: key.id, time: Number(key.time) })))
-  if (!moving.length || !Number.isFinite(requestedDelta) || !Number.isFinite(duration) || duration <= 0) return { moves: [], shift: 0 }
-  const minTime = Math.min(...moving.map(item => item.time))
-  const maxTime = Math.max(...moving.map(item => item.time))
-  let shift = Math.max(-minTime, Math.min(duration - maxTime, requestedDelta))
-  if (snapEnabled && Number.isFinite(frameRate) && frameRate > 0) shift = Math.round(shift * frameRate) / frameRate
-  shift = Math.max(-minTime, Math.min(duration - maxTime, shift))
-  if (Math.abs(shift) < .00001) return { moves: [], shift: 0 }
-  const moves = moving.map(item => ({ ...item, nextTime: Number((item.time + shift).toFixed(4)) }))
-  const byTrack = new Map()
-  for (const move of moves) {
-    if (!byTrack.has(move.trackId)) byTrack.set(move.trackId, new Map())
-    byTrack.get(move.trackId).set(move.keyId, move.nextTime)
-  }
-  for (const track of animation.keyframeTracks || []) {
-    if (!byTrack.has(track.id)) continue
-    const times = (track.keyframes || []).map(key => byTrack.get(track.id).get(key.id) ?? Number(key.time)).sort((a, b) => a - b)
-    if (times.some((time, i) => !Number.isFinite(time) || time < 0 || time > duration + .00001
-      || i > 0 && time - times[i - 1] < .0001)) {
-      return { moves: [], shift: 0, error: '关键帧移动会产生同轨重叠或越界，操作已取消' }
-    }
-  }
-  return { moves, shift }
-}
-
-// Timeline events fire only as playback crosses them. Stable ordering makes
-// simultaneous events deterministic; seeking never calls this collector.
-export function collectCrossedAnimationEvents(events, from, to, includeStart = false) {
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return []
-  return (events || []).map((event, index) => ({ event, index, time: Number(event.time) }))
-    .filter(({ time }) => Number.isFinite(time) && (time > from || includeStart && time === from) && time <= to)
-    .sort((left, right) => left.time - right.time || left.index - right.index)
-    .map(({ event }) => event)
-}
-
-export function appendAnimationEventLog(rows, crossed, at, limit = 50) {
-  if (!crossed.length) return rows
-  return [...rows, ...crossed.map(event => ({ ...event, at }))].slice(-limit)
-}
-
-// Workspace saves live at the root; nested acceptance/repair folders are listed
-// separately so the open-archive dropdown is not mixed with test output.
-export function groupWorkspaceArchives(archives = []) {
-  const root = []
-  const other = []
-  for (const entry of archives) (String(entry?.path || '').includes('/') ? other : root).push(entry)
-  return { root, other }
-}
-
-const DEFAULT_WORKSPACE = { name: '默认工作区', path: '' }
-const TREE_VIRTUAL_MIN = 400
-const archivePath = value => String(value || '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, '')
-// .gil 是原档（只读预览），.json 才是编辑器存档：列表里两者混排，靠这个后缀区分。
-const isGilPath = value => /\.gil$/i.test(String(value || ''))
-function replaceArchivePrefix(value, previousPath, nextPath) {
-  const path = archivePath(value), previous = archivePath(previousPath), next = archivePath(nextPath)
-  if (!path || !previous || (path !== previous && !path.startsWith(`${previous}/`))) return value
-  return `${next}${path.slice(previous.length)}`
-}
-function archivesForWorkspace(archives, workspacePath, includeNested) {
-  const folder = archivePath(workspacePath)
-  return archives.filter(entry => {
-    const path = archivePath(entry?.path)
-    const prefix = folder ? `${folder}/` : ''
-    if (!path.startsWith(prefix)) return false
-    const relative = path.slice(prefix.length)
-    return !!relative && (includeNested || !relative.includes('/'))
-  })
-}
+export { planKeyframeDrag, collectCrossedAnimationEvents, appendAnimationEventLog, groupWorkspaceArchives }
 
 import {
   BONE_THICKNESS, DEFAULT_BONE_ARROW_LENGTH, MAX_BONE_ARROW_LENGTH,
@@ -138,66 +49,8 @@ export function createAnimationView(React, { api, playUrl, InlinePlay, usePlayLa
   const FontSettings = createFontSettings(React)
   const PartialExportDialog = createPartialExportDialog(React)
   const KeyHintPreview = createKeyHintPreview(React)
-  function DraftInput({ value, type = 'text', rows, min, max, step, disabled, ariaLabel, title, onCommit, onDiscardError, readCommitted, inputStyle, wrapperStyle }) {
-    const initial = value == null ? '' : String(value)
-    const [draft, setDraft] = React.useState(initial)
-    const [failed, setFailed] = React.useState(false)
-    const draftRef = React.useRef(null)
-    const discardErrorRef = React.useRef(onDiscardError)
-    discardErrorRef.current = onDiscardError
-    if (!draftRef.current) draftRef.current = createInputDraft(initial, { onDiscardError: reason => discardErrorRef.current?.(reason) })
-    const latestPropRef = React.useRef(initial)
-    latestPropRef.current = initial
-    React.useEffect(() => {
-      const synced = draftRef.current.sync(initial)
-      if (synced.changed) setDraft(synced.value)
-    }, [initial])
-    const submit = async (submitted = draftRef.current.value) => {
-      const result = await commitInputDraft(draftRef.current, async rawValue => {
-        const parsed = type === 'number' ? Number(rawValue) : rawValue
-        const response = await onCommit(parsed)
-        const committed = readCommitted ? readCommitted(response, parsed) : parsed
-        return committed == null ? '' : String(committed)
-      }, submitted)
-      if (!result.ok) {
-        if (result.current) setFailed(true)
-      } else if (result.changed) {
-        setDraft(result.value)
-        setFailed(false)
-      }
-    }
-    const retry = failed && draftRef.current.dirty
-      ? h('button', {
-        className: 'mini', type: 'button',
-        onMouseDown: event => event.preventDefault(),
-        onClick: event => { event.preventDefault(); event.stopPropagation(); void submit(draftRef.current.value) },
-      }, '重试')
-      : null
-    const inputProps = {
-      value: draft,
-      disabled: !!disabled,
-      'aria-label': ariaLabel,
-      title,
-      style: inputStyle,
-      onChange: event => {
-        setDraft(draftRef.current.edit(event.target.value))
-        setFailed(false)
-      },
-      onBlur: () => { if (draftRef.current.dirty) void submit(draftRef.current.value) },
-      onKeyDown: event => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          setDraft(draftRef.current.reset(latestPropRef.current))
-          setFailed(false)
-        }
-      },
-    }
-    if (type === 'number') { inputProps.min = min; inputProps.max = max; inputProps.step = step }
-    const input = rows
-      ? h('textarea', { ...inputProps, rows })
-      : h('input', { ...inputProps, type })
-    return h('div', { className: 'look2-draft-input', style: { display: 'flex', alignItems: 'center', gap: 3, minWidth: 0, width: rows ? '100%' : undefined, ...wrapperStyle } }, input, retry)
-  }
+  const DraftInput = createDraftInput(React)
+  const { StageImage, UIVfxEffects, ExportPreview, StageRichText, gilShapeElement } = createStageWidgets(React)
   const STYLE_ID = 'look2-animation-style'
   const { ResourcesPanel } = createResourcesPanel(React)
   const CSS = `
@@ -305,147 +158,11 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
   const uid = prefix => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
   const clone = value => JSON.parse(JSON.stringify(value))
   const snapResult = value => value?.snapshot || value
-  function openDraftDb() {
-    return new Promise((resolve, reject) => {
-      if (!globalThis.indexedDB) { reject(new Error('此浏览器不支持 IndexedDB')); return }
-      const request = indexedDB.open('look2-drafts', 1)
-      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('drafts')) request.result.createObjectStore('drafts') }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error || new Error('无法打开 IndexedDB 草稿库'))
-    })
-  }
-  async function draftDbRequest(method, key, value) {
-    const db = await openDraftDb()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('drafts', method === 'put' || method === 'delete' ? 'readwrite' : 'readonly')
-      const store = tx.objectStore('drafts')
-      const request = method === 'put' ? store.put(value, key) : method === 'delete' ? store.delete(key) : store.get(key)
-      let result
-      request.onsuccess = () => { result = request.result }
-      request.onerror = () => reject(request.error || new Error('IndexedDB 草稿操作失败'))
-      tx.oncomplete = () => { db.close(); resolve(result) }
-      tx.onerror = () => { db.close(); reject(tx.error || new Error('IndexedDB 草稿事务失败')) }
-    })
-  }
-  function download(result) {
-    const binary = atob(result.data)
-    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0))
-    const url = URL.createObjectURL(new Blob([bytes], { type: result.mimeType || 'application/octet-stream' }))
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.filename || 'look2-export'
-    document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-  function downloadText(filename, text, mimeType = 'application/json') {
-    const url = URL.createObjectURL(new Blob([text], { type: `${mimeType};charset=utf-8` }))
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename
-    document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
   function ensureStyle() {
     if (document.getElementById(STYLE_ID)) return
     const style = document.createElement('style'); style.id = STYLE_ID; style.textContent = `${CSS}\n${FONT_SETTINGS_CSS}\n${PARTIAL_EXPORT_CSS}`; document.head.append(style)
   }
   const primitivePreviewSource = createPrimitivePreviewSource()
-  function StageImage({ src, tint, imageType = 'Basic', borderUrl = '', sharedImage = null, fitContain = false, maskBox = {}, contourMask = false, contentOpacity = 1, label = '', children }) {
-    const canvasRef = React.useRef(null)
-    const [failed, setFailed] = React.useState(false)
-    const [border, setBorder] = React.useState(null)
-    const [mask, setMask] = React.useState(null)
-    const [revision, setRevision] = React.useState(0)
-    const sharedKey = sharedImage ? imageAssetKey(sharedImage.id, sharedImage.source) : ''
-    React.useEffect(() => sharedKey ? subscribeImageRefresh(key => { if (key === sharedKey) setRevision(value => value + 1) }) : undefined, [sharedKey])
-    const maskKey = `${src}|${sharedKey}|${revision}|${imageType}|${borderUrl}|${fitContain}|${stageMaskKey(maskBox)}|${JSON.stringify(border)}`
-    React.useEffect(() => {
-      if (sharedImage) {
-        let alive = true
-        setBorder(null)
-        loadBrowserImageMetadata(sharedImage.id, sharedImage.source).then(value => { if (alive) setBorder(value) }, () => { if (alive) setBorder(null) })
-        return () => { alive = false }
-      }
-      if (!borderUrl) { setBorder(null); return undefined }
-      let alive = true
-      const url = new URL(borderUrl, location.origin)
-      if (url.origin !== location.origin || !/^\/look2-assets\/border\/\d+\.json$/.test(url.pathname) || url.search || url.hash) { setBorder(null); return undefined }
-      fetch(url.pathname, { credentials: 'same-origin', cache: 'force-cache', redirect: 'error' })
-        .then(response => { if (!response.ok) throw new Error('border unavailable'); return response.json() })
-        .then(value => { if (alive && value && typeof value === 'object' && value.m_Border && typeof value.m_Border === 'object') setBorder(value) })
-        .catch(() => { if (alive) setBorder(null) })
-      return () => { alive = false }
-    }, [borderUrl, sharedKey, revision])
-    React.useEffect(() => {
-      const canvas = canvasRef.current
-      const context = canvas?.getContext('2d')
-      if (!canvas || !context || !src) return undefined
-      setFailed(false)
-      let alive = true
-      let image = new Image()
-      let observer = null
-      let resizeFrame = 0
-      image.decoding = 'async'
-      const draw = () => {
-        if (!alive || !image.complete || !(image.naturalWidth || image.width)) return
-        // Layout dimensions exclude ancestor rotation/skew/scale. Using the
-        // transformed bounding rectangle distorts nine-slice borders and masks.
-        const rect = { width: canvas.clientWidth, height: canvas.clientHeight }
-        const pixelRatio = Math.min(2, Math.max(1, Number(window.devicePixelRatio || 1)))
-        const scale = Math.min(pixelRatio, 1024 / Math.max(1, rect.width, rect.height))
-        const basicShared = sharedImage && String(imageType).toLowerCase() !== 'stretch'
-        const width = basicShared ? image.width : Math.max(1, Math.round(rect.width * scale))
-        const height = basicShared ? image.height : Math.max(1, Math.round(rect.height * scale))
-        if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height }
-        context.clearRect(0, 0, width, height)
-        const sourceWidth = Math.max(1, image.naturalWidth || image.width || 1)
-        const sourceHeight = Math.max(1, image.naturalHeight || image.height || 1)
-        const drawSource = () => {
-        if (fitContain) {
-          const ratio = Math.min(width / sourceWidth, height / sourceHeight)
-          const drawWidth = sourceWidth * ratio
-          const drawHeight = sourceHeight * ratio
-          context.drawImage(image, 0, 0, sourceWidth, sourceHeight, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight)
-        } else if (String(imageType).toLowerCase() === 'stretch') {
-          let meta = null
-          try { meta = border?.border ? border : normalizeImageMeta(border) } catch { /* invalid border metadata uses Basic preview */ }
-          if (supportsImageStretch(meta)) {
-            const createCanvas = (w, h) => { const out = document.createElement('canvas'); out.width = w; out.height = h; return out }
-            const sliced = rasterizeSlices(image, meta, rect.width, rect.height, createCanvas)
-            context.drawImage(sliced, 0, 0, width, height)
-          } else context.drawImage(image, 0, 0, sourceWidth, sourceHeight, 0, 0, width, height)
-        } else context.drawImage(image, 0, 0, sourceWidth, sourceHeight, 0, 0, width, height)
-        }
-        context.globalCompositeOperation = 'source-over'
-        drawSource()
-        if (maskBox.enableMask || [tint?.r, tint?.g, tint?.b].some(value => value != null && value !== 255)) {
-          const pixels = context.getImageData(0, 0, width, height)
-          const coverage = applyStageImageMask(pixels, maskBox, tint, { contour: contourMask })
-          context.putImageData(pixels, 0, 0)
-          if (coverage) {
-            const maskCanvas = document.createElement('canvas')
-            maskCanvas.width = width; maskCanvas.height = height
-            const maskContext = maskCanvas.getContext('2d')
-            const maskPixels = maskContext.createImageData(width, height)
-            maskPixels.data.set(coverage)
-            maskContext.putImageData(maskPixels, 0, 0)
-            const url = maskCanvas.toDataURL('image/png')
-            setMask(previous => previous?.key === maskKey && previous.url === url ? previous : { key: maskKey, url })
-          }
-        }
-      }
-      const queueDraw = () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(draw) }
-      const loaded = () => { if (alive) { queueDraw(); if (typeof ResizeObserver !== 'undefined') { observer = new ResizeObserver(queueDraw); observer.observe(canvas) } } }
-      const failed = () => { if (alive) { canvas.width = 1; canvas.height = 1; context.clearRect(0, 0, 1, 1); setFailed(true) } }
-      if (sharedImage) loadBrowserImageAsset(sharedImage.id, sharedImage.source).then(asset => { if (alive) { image = asset.image; loaded() } }, failed)
-      else { image.onload = loaded; image.onerror = failed; image.src = src }
-      return () => { alive = false; observer?.disconnect(); cancelAnimationFrame(resizeFrame); if (!sharedImage) { image.onload = null; image.onerror = null } }
-    }, [maskKey, tint?.r, tint?.g, tint?.b])
-    const masked = maskBox.enableMask === true
-    const maskImage = masked ? mask?.key === maskKey && !failed ? `url("${mask.url}")` : 'linear-gradient(transparent,transparent)' : undefined
-    const childrenStyle = masked ? { overflow: 'hidden', maskImage, WebkitMaskImage: maskImage,
-      maskMode: 'alpha', maskSize: '100% 100%', WebkitMaskSize: '100% 100%',
-      maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' } : { overflow: 'visible' }
-    return h(React.Fragment, null,
-      h('div', { className: 'look2-box-content', style: { opacity: contentOpacity } },
-        h('canvas', { ref: canvasRef, className: 'look2-stage-image', 'data-image-id': sharedImage?.id, 'data-image-source': sharedImage ? imageSourceName(sharedImage.source) : undefined, style: { opacity: Math.max(0, Math.min(1, Number(tint?.a ?? 1))), objectFit: 'fill' }, 'aria-hidden': true }),
-        failed || !src ? h('span', { className: 'look2-image-placeholder' }, failed ? `缺失素材 · ${box.imageId ?? '无编号'}` : label) : null),
-      h('div', { className: 'look2-stage-subtree', style: childrenStyle }, children))
-  }
   function AnimationView({ sessionId, beforeActionRef, onWorkspaceReady }) {
     const [snap, setSnap] = React.useState(null)
     const snapRef = React.useRef(null)
@@ -2357,102 +2074,6 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
       return alpha > 1 ? alpha / 255 : alpha
     }
     function stageBoxContentStyle(box) { return { opacity: stageBoxAlpha(box) } }
-    function rgbaCss(value) {
-      const color = colorParts(value)
-      const alpha = Math.max(0, Math.min(1, Number(color.a ?? 1)))
-      return `rgba(${Math.round(color.r)},${Math.round(color.g)},${Math.round(color.b)},${alpha})`
-    }
-    function UIVfxEffects({ boxes, canvasWidth, canvasHeight }) {
-      const ref = React.useRef(null)
-      const latest = React.useRef(null)
-      latest.current = { boxes, canvasWidth, canvasHeight }
-      React.useEffect(() => {
-        const host = ref.current
-        const player = new BrowserUIVfxPlayer(host)
-        host.parentElement.style.isolation = 'isolate'
-        const started = performance.now(), states = new Map()
-        const tick = () => {
-          const { boxes, canvasWidth, canvasHeight } = latest.current
-          const time = (performance.now() - started) / 1000, effects = [], keep = new Set()
-          for (const box of boxes || []) {
-            if (!['animation', 'fullscreen'].includes(box.kind) || box.animationId == null || String(box.animationId).trim() === '' || Number(box.animationId) === 0) continue
-            if (box.visible === false || box.visibleInHierarchy === false) continue
-            keep.add(box.id)
-            let state = states.get(box.id)
-            if (!state || state.animationId !== box.animationId) {
-              state = { animationId: box.animationId, startedAt: time, generation: (state?.generation || 0) + 1, stopped: false }
-              states.set(box.id, state)
-            }
-            effects.push({ ...state, id: box.id, kind: box.kind, layer: box.layer,
-              matrix: centerMaskMatrix(box.matrix, (box.width || 0) / 2, (box.height || 0) / 2), masks: box.masks || [] })
-          }
-          for (const id of states.keys()) if (!keep.has(id)) states.delete(id)
-          player.sync({ effects, time, canvasWidth, canvasHeight, running: true })
-        }
-        const timer = setInterval(tick, 50)
-        tick()
-        return () => { clearInterval(timer); player.destroy() }
-      }, [])
-      return h('div', { ref, style: { display: 'contents' } })
-    }
-    function ExportPreview({ snapshot }) {
-      const canvas = snapshot.canvas
-      const boxes = (snapshot.boxes || []).filter(box => box.kind !== 'server-container' && box.visible && box.visibleInHierarchy !== false)
-      const textKind = kind => kind === 'textbox' || kind === 'textwindow'
-      return h('div', { className: 'qxsim-export-canvas' },
-        h('div', { className: 'qxsim-stage', 'data-export-preview-id': snapshot.selectedId,
-          style: { position: 'relative', width: '100%', maxWidth: `${canvas.width}px`, aspectRatio: `${canvas.width} / ${canvas.height}`, background: '#1b2631', overflow: 'hidden' } },
-        boxes.map(box => h('div', { key: box.id, 'data-control-id': box.id, title: `${box.name} · ${box.kind}`,
-          style: { position: 'absolute', left: `${100 * box.left / canvas.width}%`, bottom: `${100 * box.bottom / canvas.height}%`, width: `${100 * box.width / canvas.width}%`, height: `${100 * box.height / canvas.height}%`,
-            transform: `rotate(${-Number(box.rotationZ || 0)}deg)`, transformOrigin: 'bottom left', overflow: 'hidden',
-            background: box.kind === 'image' ? rgbaCss(box.imageColor ?? 0xffffffff) : textKind(box.kind) ? rgbaCss(box.bgColor ?? 0) : 'transparent',
-            border: box.kind === 'image' || textKind(box.kind) ? 'none' : '1px solid #ffffff44',
-            color: rgbaCss(box.fontColor ?? 0xffffffff), fontSize: '10px', lineHeight: 1.2 } },
-        textKind(box.kind) ? String(box.text || '') : null))))
-    }
-    function StageRichText({ box, layout, scale, fontFamily }) {
-      const ref = React.useRef(null)
-      const resolution = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) * Math.max(0.1, scale || 1)
-      React.useLayoutEffect(() => {
-        if (ref.current) paintRichTextCanvas(ref.current, { ...box, textLayout: layout }, box.width, box.height, fontFamily, resolution)
-      }, [box, layout, resolution, fontFamily])
-      return h('canvas', { ref, className: 'look2-rich-text', role: 'img', 'aria-label': layout.lines.join('\n'),
-        style: { position: 'absolute', inset: 0, width: '100%', height: '100%' } })
-    }
-    // 内置图元 id → 舞台矢量代理。口径与 play 渲染器的 100001–100006 代理一致。
-    function gilShapeStarPoints(kind) {
-      const round = (value) => Math.round(value * 1000) / 1000
-      const points = []
-      const spikes = kind === 100004 ? 4 : 5
-      for (let index = 0; index < spikes * 2; index += 1) {
-        const angle = (Math.PI / spikes) * index - Math.PI / 2
-        const radius = index % 2 === 0 ? 50 : (kind === 100004 ? 16 : 19.1)
-        points.push(`${round(50 + radius * Math.cos(angle))},${round(50 + radius * Math.sin(angle))}`)
-      }
-      return points.join(' ')
-    }
-
-    function gilShapeElement(shape) {
-      const argb = Number(shape?.color ?? 0xffffffff) >>> 0
-      const alpha = Math.round((((argb >>> 24) & 0xff) / 255) * 1000) / 1000
-      const fill = `rgba(${(argb >>> 16) & 0xff},${(argb >>> 8) & 0xff},${argb & 0xff},${alpha})`
-      const kind = Number(shape?.assetId)
-      const props = { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': true,
-        style: { position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', pointerEvents: 'none' } }
-      if (kind === 100001) return h('svg', props, h('rect', { x: 0, y: 0, width: 100, height: 100, fill }))
-      if (kind === 100002) return h('svg', props, h('ellipse', { cx: 50, cy: 50, rx: 50, ry: 50, fill }))
-      if (kind === 100003) return h('svg', props, h('polygon', { points: '50,0 100,100 0,100', fill }))
-      if (kind === 100004 || kind === 100005) return h('svg', props, h('polygon', { points: gilShapeStarPoints(kind), fill }))
-      if (kind === 100006) {
-        // 圆环：外径 48、内径 38.4（0.8），用 evenodd 的路径挖空中间。
-        return h('svg', props, h('path', {
-          d: 'M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96Zm0 9.6a38.4 38.4 0 1 1 0 76.8a38.4 38.4 0 1 1 0-76.8Z',
-          fill, fillRule: 'evenodd' }))
-      }
-      // 非内置图元（106057、100151…）没有代理画法，交给占位框。
-      return null
-    }
-
     function stageBoxContent(box, children = []) {
       if (box.kind === 'keyhint') {
         const source = snap.boxes?.find(item => item.id === box.id)
@@ -2688,15 +2309,6 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         h('button', { className: editMode === 'rotate' ? 'active' : '', onClick: () => setEditMode('rotate'), title: '旋转控件' }, icon('rotate'), '旋转'),
         h('button', { className: editMode === 'resize' ? 'active' : '', onClick: () => setEditMode('resize'), title: '调整尺寸' }, icon('scale'), '缩放'),
         h('span', { className: 'look2-tool-hint' }, '拖动控件移动 · 顶部手柄旋转 · 四角及边缘调整大小')) : null)
-    function colorParts(value) {
-      if (value && typeof value === 'object') return { r: Number(value.r ?? 255), g: Number(value.g ?? 255), b: Number(value.b ?? 255), a: Number(value.a ?? 1) }
-      let hex = typeof value === 'string' ? value.replace(/^#/, '') : (Number(value ?? 0xffffffff) >>> 0).toString(16).padStart(8, '0')
-      if (hex.length === 6) hex = `ff${hex}`
-      if (hex.length !== 8) hex = 'ffffffff'
-      return { r: parseInt(hex.slice(2, 4), 16), g: parseInt(hex.slice(4, 6), 16), b: parseInt(hex.slice(6, 8), 16), a: parseInt(hex.slice(0, 2), 16) / 255 }
-    }
-    function colorHex(value) { const c = colorParts(value); return `#${[c.r, c.g, c.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}` }
-    function colorObject(hex, alpha = 1) { const raw = hex.replace(/^#/, ''); return { r: parseInt(raw.slice(0, 2), 16), g: parseInt(raw.slice(2, 4), 16), b: parseInt(raw.slice(4, 6), 16), a: alpha } }
     function nodePath(id) {
       const item = treeRowById.get(id)
       if (!item || item.depth === 0) return ''

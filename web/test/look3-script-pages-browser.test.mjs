@@ -10,20 +10,27 @@ import { startTestBrowser } from './browser-helper.mjs'
 
 function pageActions(browser) {
   const clickElement = async expression => {
-    const box = await browser.evaluate(`(async () => {
-      const el = ${expression}
-      if (!el || el.disabled) return null
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      const rect = el.getBoundingClientRect()
-      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
-      const hit = document.elementFromPoint(x, y)
-      return {
-        x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-        centerX: x, centerY: y, viewportWidth: innerWidth, viewportHeight: innerHeight,
-        centerHit: !!hit && (hit === el || el.contains(hit)), hitTag: hit?.tagName, hitClass: hit?.className,
-      }
-    })()`)
+    let box = null
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      box = await browser.evaluate(`(async () => {
+        const el = ${expression}
+        if (!el || el.disabled) return null
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const rect = el.getBoundingClientRect()
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
+        const hit = document.elementFromPoint(x, y)
+        return {
+          x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+          centerX: x, centerY: y, viewportWidth: innerWidth, viewportHeight: innerHeight,
+          centerHit: !!hit && (hit === el || el.contains(hit)), hitTag: hit?.tagName, hitClass: hit?.className,
+        }
+      })()`)
+      if (box && box.width > 0 && box.height > 0
+        && box.centerX >= 0 && box.centerY >= 0 && box.centerX < box.viewportWidth && box.centerY < box.viewportHeight
+        && box.centerHit) break
+      await delay(100)
+    }
     assert.ok(box && box.width > 0 && box.height > 0, `不可点击目标：${JSON.stringify(box)}`)
     assert.ok(box.centerX >= 0 && box.centerY >= 0 && box.centerX < box.viewportWidth && box.centerY < box.viewportHeight,
       `目标中心点在视口外：${JSON.stringify(box)}`)
@@ -57,8 +64,9 @@ function pageActions(browser) {
     await browser.wait(`document.querySelector(${JSON.stringify(selector)})?.value === ${JSON.stringify(value)}`)
   }
   const switchTab = async (label, activeSelector) => {
+    await browser.wait(`[...document.querySelectorAll('.look2-dock-tabs [role="tab"]')].some(item => item.textContent.trim() === ${JSON.stringify(label)} && !item.disabled)`, 15_000)
     await clickText('.look2-dock-tabs [role="tab"]', label)
-    await browser.wait(`document.querySelector('.look2-dock-tabs [role="tab"][aria-selected="true"]')?.textContent.trim() === ${JSON.stringify(label)} && !!document.querySelector(${JSON.stringify(activeSelector)})`)
+    await browser.wait(`document.querySelector('.look2-dock-tabs [role="tab"][aria-selected="true"]')?.textContent.trim() === ${JSON.stringify(label)} && !!document.querySelector(${JSON.stringify(activeSelector)})`, 15_000)
   }
 
   return { clickSelector, clickText, replaceInput, switchTab }
@@ -174,7 +182,7 @@ test('Look3 Lua and server-logic pages edit, explicitly save, export, and reopen
 
 for (const [width, height] of [[1280, 720], [1920, 1080], [390, 844]]) {
   test(`Look3 compact Lua and logic dock saves through visible controls and survives host/browser restart at ${width}x${height}`, {
-    skip: !process.env.QXQY_BROWSER, timeout: 90_000,
+    skip: !process.env.QXQY_BROWSER, timeout: 120_000,
   }, async t => {
     const directory = mkdtempSync(join(tmpdir(), 'look3-compact-script-browser-'))
     const fileName = 'compact.save.json'

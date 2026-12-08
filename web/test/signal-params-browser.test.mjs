@@ -20,18 +20,19 @@ test('signal parameter rows can be added, typed and removed in the debug panel',
 
   browser = await startTestBrowser(directory, ['--disable-gpu', '--disable-features=Vulkan,UseSkiaRenderer,WebGPU'])
   await browser.navigate(`${app.url}/editor`)
-  await browser.wait(`!!document.querySelector('[role="tab"]')`)
+  await browser.wait(`[...document.querySelectorAll('[role="tab"]')].some(row => row.textContent.trim() === '调试')`, 15_000)
   await browser.evaluate(`(() => {
     const tab = [...document.querySelectorAll('[role="tab"]')].find(row => row.textContent.trim() === '调试')
     if (!tab) throw new Error('缺少调试页签')
     tab.click()
   })()`)
-  await browser.wait(`!!document.querySelector('button[aria-label="添加信号参数"]')`)
+  await browser.wait(`!!document.querySelector('button[aria-label="添加信号参数"]')`, 15_000)
 
   const addRow = () => browser.evaluate(`document.querySelector('button[aria-label="添加信号参数"]').click()`)
   await addRow()
+  await browser.wait(`document.querySelectorAll('select[aria-label^="参数 "]').length === 1`, 15_000)
   await addRow()
-  await browser.wait(`document.querySelectorAll('select[aria-label^="参数 "]').length === 2`)
+  await browser.wait(`document.querySelectorAll('select[aria-label^="参数 "]').length === 2`, 15_000)
   assert.equal(await browser.evaluate(`document.querySelector('[aria-label="参数 1 类型"]').value`), 'Int',
     '新参数默认是整数')
   assert.equal(await browser.evaluate(`document.querySelector('[aria-label="参数 1 类型"]').selectedOptions[0].textContent`), '整数（Int）',

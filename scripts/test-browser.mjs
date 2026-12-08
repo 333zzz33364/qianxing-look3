@@ -29,10 +29,16 @@ if (!browser) {
 
 const perFileTimeoutMs = Number(process.env.QXQY_BROWSER_FILE_TIMEOUT_MS) || 240_000
 const webDir = join(root, 'web')
+const filters = process.argv.slice(2).filter((arg) => !arg.startsWith('-'))
 const files = readdirSync(join(webDir, 'test'))
   .filter((name) => name.endsWith('.test.mjs'))
+  .filter((name) => !filters.length || filters.some((key) => name.includes(key)))
   .sort()
   .map((name) => `test/${name}`)
+if (!files.length) {
+  console.error(`未匹配到任何浏览器用例：${filters.join(', ')}`)
+  process.exit(1)
+}
 
 console.log(`浏览器：${browser}`)
 console.log(`用例：${files.length} 个文件（逐文件独立进程，单文件超时 ${Math.round(perFileTimeoutMs / 1000)} s）`)
