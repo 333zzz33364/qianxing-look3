@@ -1,6 +1,6 @@
 {
   "name": "beyond-simulator-mcp",
-  "version": "3.6.7",
+  "version": "3.7.0",
   "description": "MCP stdio server for the Qianxing UI simulator",
   "type": "module",
   "main": "dist/index.js",

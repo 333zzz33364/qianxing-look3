@@ -168,7 +168,7 @@ test('controller edits business fields and preserves their GIA values across imp
   const source = new SimulatorController()
   const target = new SimulatorController()
   try {
-    source.patch({ op: 'set', id: 'n10', key: 'animationId', value: 'controller-effect-index' })
+    source.patch({ op: 'set', id: 'n10', key: 'animationId', value: '10001017' })
     source.patch({ op: 'set', id: 'n4', key: 'referencedPrefabId', value: '2008' })
     source.patch({ op: 'set', id: 'n9', key: 'fillType', value: 'Radial90' })
     const exported = source.exportData('gia')
@@ -181,7 +181,7 @@ test('controller edits business fields and preserves their GIA values across imp
       }
       return null
     }
-    assert.equal(findKind(imported.root, 'animation').animationId, 'controller-effect-index')
+    assert.equal(findKind(imported.root, 'animation').animationId, '10001017')
     assert.equal(findKind(imported.root, 'reference').referencedPrefabId, '2008')
     assert.equal(findKind(imported.root, 'image').giaRaw.imageFillType, 3)
     const opaque = 'controller-template-index'

@@ -179,7 +179,8 @@ test('browser plays packed effects, preserves manual frames and composition, and
     {id:9,matrix:{a:1,b:0,c:0,d:1,tx:160,ty:120},width:182,height:182,featherX:182,featherY:0},
     {id:10,matrix:{a:1,b:0,c:0,d:1,tx:160,ty:120},width:182,height:182,featherX:0,featherY:182}]}))`)
   const nested = await pixel()
-  for (const [i, expected] of [70.5, 90.75, 126.75].entries()) assert.ok(Math.abs(nested[i] - expected) <= 6, `nested mask channel ${i}: ${nested}`)
+  // FEATHER-01 smoothstep: featherAxisCoverage(91, 182, 'Pixel')^2 ≈ 0.4246
+  for (const [i, expected] of [63.9, 84.3, 131.5].entries()) assert.ok(Math.abs(nested[i] - expected) <= 6, `nested mask channel ${i}: ${nested}`)
   const rotatedRect = await browser.evaluate(`(()=>{const r=document.querySelector('#test-stage [data-ui-vfx]').getBoundingClientRect();return {width:r.width,height:r.height}})()`)
   assert.ok(Math.abs(rotatedRect.width - 182) < 1 && Math.abs(rotatedRect.height - 91) < 1, 'rotation and nonuniform scale reach the planes')
   // Two independently timed instances must remain adjacent T/C pairs. Reversing

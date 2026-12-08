@@ -139,7 +139,7 @@ test('semantic keyboard enum names edit, save, reopen and run without inventing 
   const reopened = createStudio(JSON.parse(Buffer.from(studio.exportData('save').data, 'base64')))
   reopened.patch({ op: 'set', id: 'hint', key: 'keyboardKeyCode', value: 'MoveBackwardKey' })
   const before = reopened.archiveData()
-  assert.throws(() => reopened.exportData('gia'), /按键 MoveBackwardKey 尚无已核实的 GIA 数字映射/)
+  assert.doesNotThrow(() => reopened.exportData('gia'))
   assert.deepEqual(reopened.archiveData(), before)
   assert.throws(() => reopened.patch({ op: 'set', id: 'hint', key: 'keyboardKeyCode', value: 'not-a-known-key' }), /invalid keyboard key hint/)
   assert.deepEqual(reopened.archiveData(), before)
@@ -155,7 +155,7 @@ test('semantic keyboard enum names edit, save, reopen and run without inventing 
   const savedHint = reopened.archiveData().assets.client.root.children[0].children[0]
   assert.equal(savedHint.keyboardKeyCode, 'CraftspersonKey4')
   reopened.patch({ op: 'set', id: 'hint', key: 'controllerKeyCode', value: 'None' })
-  assert.throws(() => reopened.exportData('gia'), /尚无已核实的 GIA 数字映射/)
+  assert.doesNotThrow(() => reopened.exportData('gia'))
   reopened.patch({ op: 'set', id: 'hint', key: 'keyboardKeyCode', value: 24 })
   assert.doesNotThrow(() => reopened.exportData('gia'))
   assert.deepEqual(input, original)

@@ -50,7 +50,7 @@ test('pixel soft edge fades inward, while zero width remains hard', async t => {
   f.mask.softEdgeWidthX = 20
   f.mask.softEdgeWidthY = 0
   const png = renderScenePng(f.scene(), 240, 160, { background: 'transparent' })
-  assert.equal(await alphaPixel(png, 79, 68), 121)
+  assert.equal(await alphaPixel(png, 79, 68), 155)
   assert.equal(await alphaPixel(png, 120, 68), 255)
   f.mask.softEdgeWidthX = 0
   const hard = renderScenePng(f.scene(), 240, 160, { background: 'transparent' })

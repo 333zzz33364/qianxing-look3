@@ -1,7 +1,7 @@
 import { createEditor } from 'qxqy-editor-ui'
 
 window.__ModuleLoader__.load({
-  id: 'look3-dsh-plugin',
+  id: 'dsh-plugin-beyond-simulator',
   factory: require => {
     const exports = {}
     const React = require('react')

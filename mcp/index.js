@@ -14,7 +14,7 @@ import manifest from './package.json' with { type: 'json' }
 import { listArchiveWorkspaces } from '../studio/host/archive-management.js'
 import { TOOLS as tools } from './tools.mjs'
 
-const SERVER_NAME = 'look3-mcp'
+const SERVER_NAME = 'beyond-simulator-mcp'
 const SERVER_VERSION = manifest.version
 const SUPPORTED_PROTOCOL_VERSIONS = [
   '2025-11-25',

@@ -50,7 +50,7 @@ export async function smokeDshTools(workspace) {
   try {
     // 16 = 原来那 14 个 + qxqy_gil_inspect + qxqy_gil_export。这个数字是「真的装进宿主后注册了几个」，
     // 写小了会让四组包冒烟全部红在这一步；源码套件只看得到单元断言，抓不到它。
-    assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
+    assert.equal(tools.schemas().filter(tool => tool.name.startsWith('qxqy_')).length, 16)
     const before = (await call('qxqy_studio_get')).value
     assert.equal(before.workspace.path, workspace)
     await call('qxqy_studio_patch', { op: { op: 'renameSave', name: 'Tool pipeline', expectedRevision: before.version } })
@@ -72,13 +72,13 @@ export async function smokeDshTools(workspace) {
     for (let cycle = 0; cycle < 2; cycle++) {
       await owner.restart()
       assert.equal(routes.size, registeredRouteCount)
-      assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 16)
+      assert.equal(tools.schemas().filter(tool => tool.name.startsWith('qxqy_')).length, 16)
       assert.equal((await call('qxqy_studio_get')).value.save.name, '未命名存档')
     }
   } finally {
     await owner.dispose()
   }
   assert.equal(routes.size, 0)
-  assert.equal(tools.schemas().filter(tool => tool.name.startsWith('look3_')).length, 0)
+  assert.equal(tools.schemas().filter(tool => tool.name.startsWith('qxqy_')).length, 0)
   console.log('PASS installed DSH tool pipeline: registration, session isolation, JSON args, revisions, Worker, image content and restart cleanup')
 }

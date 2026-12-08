@@ -102,7 +102,7 @@ export class WebSession {
   previewStatus() {
     const snapshot = this.controller.get()
     return {
-      service: 'look3-web',
+      service: 'beyond-simulator-web',
       version: manifest.version,
       workspace: this.workspace,
       activePath: this.activePath,

@@ -29,7 +29,7 @@ function json(response, value, status = 200) {
 }
 
 function state(workspace, overrides = {}) {
-  return { service: 'look3-web', version: 'test-version', workspace, activePath: '', revision: 1, name: 'Preview test', lastError: '', lastLoadedAt: '', ...overrides }
+  return { service: 'beyond-simulator-web', version: 'test-version', workspace, activePath: '', revision: 1, name: 'Preview test', lastError: '', lastLoadedAt: '', ...overrides }
 }
 
 test('preview bridge queries metadata and explicitly opens a file with a workspace guard', async t => {

@@ -133,7 +133,7 @@ async function initialize(mcp) {
     clientInfo: { name: 'web-integration-test', version: '1' },
   })
   assert.equal(response.error, undefined)
-  assert.equal(response.result.serverInfo.name, 'look3-mcp')
+  assert.equal(response.result.serverInfo.name, 'beyond-simulator-mcp')
   mcp.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`)
 }
 
@@ -163,7 +163,7 @@ async function preview(web) {
   assert.equal(response.status, 200)
   const body = await response.json()
   assert.equal(body.ok, true)
-  assert.equal(body.value.service, 'look3-web')
+  assert.equal(body.value.service, 'beyond-simulator-web')
   assert.equal(typeof body.value.version, 'string')
   assert.ok(body.value.version)
   return body.value

@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs'
 import { isAbsolute, relative } from 'node:path'
 import { resolveWorkspaceFile, resolveWorkspaceRoot } from './workspace.js'
 
-const SERVICE = 'look3-web'
+const SERVICE = 'beyond-simulator-web'
 const DEFAULT_WEB_URL = 'http://127.0.0.1:4260'
 const DEFAULT_TIMEOUT_MS = 4_000
 

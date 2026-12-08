@@ -67,7 +67,7 @@ test('MCP handshake exposes simulator tools and supports an edit/save round trip
       clientInfo: { name: 'test', version: '1' },
     })
     assert.equal(initialized.result.protocolVersion, '2024-11-05')
-    assert.equal(initialized.result.serverInfo.name, 'look3-mcp')
+    assert.equal(initialized.result.serverInfo.name, 'beyond-simulator-mcp')
     assert.match(initialized.result.instructions, /qxqy_project_save/)
     assert.match(initialized.result.instructions, /do not update the browser/)
     assert.match(initialized.result.instructions, /qxqy_preview_open/)

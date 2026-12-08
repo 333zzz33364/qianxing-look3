@@ -17,7 +17,7 @@ async function fixture(t, options = {}) {
 test('a missing initial file leaves diagnostics available and retries that exact file', async t => {
   const { controller, app } = await fixture(t, { initialPath: 'wanted.json' })
   const status = (await (await fetch(app.url + '/api/preview')).json()).value
-  assert.equal(status.service, 'look3-web')
+  assert.equal(status.service, 'beyond-simulator-web')
   assert.match(status.version, /^\d+\.\d+\.\d+/)
   assert.equal(status.activePath, '')
   assert.match(status.lastError, /wanted.json/)
