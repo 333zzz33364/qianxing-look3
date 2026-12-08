@@ -6,6 +6,7 @@ import {
   validateFitData,
 } from '../studio/look2/primitives.js'
 import { createPrimitiveFitJob, normalizeFitOptions } from './look2-fitting.js'
+import { blocksToFitData, compressRectangles, exportRectCompressLua } from '../studio/look2/rect-compress.js'
 import { isKnownImageId } from '../studio/assets/catalog.js'
 
 const DEFAULT_FIT_OPTIONS = Object.freeze({ defaultsVersion: 1, count: 400, resolution: 512, workers: 16, shapes: ['ellipse', 'rectangle'], transparent: true })
@@ -106,7 +107,7 @@ function catalogSpritePath(item, id = item?.id) {
 }
 
 function makeFitOptions(raw) {
-  return {
+  const base = {
     defaultsVersion: 1,
     count: Math.max(1, Math.min(1000, Math.trunc(Number(raw?.count) || 400))),
     resolution: [64, 128, 256, 512].includes(Number(raw?.resolution)) ? Number(raw.resolution) : 512,
@@ -114,6 +115,40 @@ function makeFitOptions(raw) {
     shapes: [...new Set((Array.isArray(raw?.shapes) ? raw.shapes : DEFAULT_FIT_OPTIONS.shapes).filter((shape) => ['ellipse', 'rectangle', 'triangle'].includes(shape)))],
     transparent: raw?.transparent !== false,
   }
+  if (raw?.mode === 'rect-merge') {
+    const tol = Number(raw?.tolerance)
+    base.mode = 'rect-merge'
+    base.tolerance = Number.isFinite(tol) ? Math.max(0, Math.min(128, tol)) : 3
+  }
+  return base
+}
+
+async function readImageRgba(source, maxSize) {
+  if (typeof globalThis.document?.createElement !== 'function' || typeof globalThis.Image !== 'function') {
+    throw new Error('当前环境不支持画布像素解码')
+  }
+  const image = await new Promise((resolve, reject) => {
+    const img = new globalThis.Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('图片解码失败，无法执行矩形合并压缩'))
+    img.src = source
+  })
+  const natW = Math.max(1, Number(image.naturalWidth || image.width || 1))
+  const natH = Math.max(1, Number(image.naturalHeight || image.height || 1))
+  const limit = Math.max(16, Math.min(512, Math.trunc(Number(maxSize) || 128)))
+  const scale = Math.min(1, limit / Math.max(natW, natH))
+  const width = Math.max(1, Math.round(natW * scale))
+  const height = Math.max(1, Math.round(natH * scale))
+  const canvas = globalThis.document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('无法创建 2D 画布上下文')
+  ctx.clearRect(0, 0, width, height)
+  ctx.drawImage(image, 0, 0, width, height)
+  const imageData = ctx.getImageData(0, 0, width, height)
+  return { rgba: imageData.data, width, height }
 }
 
 function fitExists(resource) {
@@ -430,6 +465,47 @@ export function createResourcesPanel(React) {
       const sourceImageUrl = resource.imageUrl
       const sourceRevision = resource.sourceRevision
       let options = makeFitOptions(resource.fitOptions || fitOptions)
+      if (options.mode === 'rect-merge') {
+        if (activeJob.current) throw new Error('已有图元拟合任务正在运行')
+        const job = { cancel() {} }
+        activeJob.current = job
+        setProgress({ id, name: resource.name, completed: 0, total: 1, percent: 15, error: 0, actualWorkers: 1 })
+        try {
+          const { rgba, width, height } = await readImageRgba(sourceImageUrl, options.resolution)
+          throwIfCancelled()
+          const compressed = compressRectangles(rgba, width, height, {
+            tolerance: options.tolerance ?? 3,
+            transparent: options.transparent,
+          })
+          throwIfCancelled()
+          const { fitData, truncated, totalBlocks } = blocksToFitData(compressed)
+          validateFitData(fitData)
+          await updateResource(id, (target) => {
+            if (target.imageUrl !== sourceImageUrl || target.sourceRevision !== sourceRevision) {
+              throw new Error('拟合期间图片资源已变化，旧拟合结果保持不变')
+            }
+            target.fitData = fitData
+            target.fitStats = {
+              version: 1,
+              backend: 'rect-merge',
+              elementCount: fitData.elements.length,
+              blockCount: totalBlocks,
+              mae: compressed.mae,
+              resolution: options.resolution,
+              transparent: options.transparent,
+              tolerance: compressed.tolerance,
+              truncated,
+            }
+            target.fitOptions = { ...options, defaultsVersion: 1 }
+          }, '生成矩形合并图元')
+          if (!isCancelled()) {
+            reportMessage(`${resource.name}：矩形合并生成 ${fitData.elements.length} 个图元（总 ${totalBlocks} 块，MAE ${compressed.mae.toFixed(2)}${truncated ? '，已按面积截断至 1000 块' : ''}）`)
+          }
+          return fitData
+        } finally {
+          if (activeJob.current === job) activeJob.current = null
+        }
+      }
       if (!options.shapes.length) throw new Error('至少选择一种拟合形状')
       if (activeJob.current) throw new Error('已有图元拟合任务正在运行')
       options = normalizeFitOptions(options, globalThis.navigator?.hardwareConcurrency || 1)
@@ -627,6 +703,24 @@ export function createResourcesPanel(React) {
     if (selectedResource?.fitData && selectedResource.previewMode === 'fit') {
       try { fitUrl = toSvgUrl(selectedResource.fitData) } catch {}
     }
+    const exportCompressedLua = async () => {
+      if (!selectedResource?.imageUrl) return reportError('请先选择带内嵌图片数据的资源')
+      try {
+        const opts = makeFitOptions(selectedResource.fitOptions || fitOptions)
+        const { rgba, width, height } = await readImageRgba(selectedResource.imageUrl, opts.resolution)
+        // Lua 扫描序解码要求紧密铺满无透明洞，导出时统一按不透明白底合成
+        const compressed = compressRectangles(rgba, width, height, {
+          tolerance: opts.tolerance ?? 3,
+          transparent: false,
+        })
+        const luaText = exportRectCompressLua(compressed, { encoding: 'b64' })
+        createDownload(`${selectedResource.name || 'image'}_rect.lua`, luaText, 'text/x-lua')
+        reportMessage(`已导出压缩 Lua：${compressed.blockCount} 块，MAE ${compressed.mae.toFixed(2)}，${width}×${height}`)
+      } catch (error) {
+        reportError(error)
+      }
+    }
+
     const previewUrl = selectedResource
       ? selectedResource.previewMode === 'fit' && fitUrl ? fitUrl : selectedResource.imageUrl
       : ''
@@ -669,16 +763,34 @@ export function createResourcesPanel(React) {
               h('button', { disabled: !fitExists(selectedResource), className: selectedResource.previewMode === 'fit' ? 'selected' : '', onClick: () => void updateResource(selectedResource.id, (row) => { row.previewMode = 'fit' }, '切换图元预览').catch(reportError) }, '拟合图元'),
               h('button', { disabled: !fitExists(selectedResource), onClick: () => { try { createDownload(`${selectedResource.name || 'primitive'}.svg`, renderPrimitiveSvg(selectedResource.fitData), 'image/svg+xml') } catch (error) { reportError(error) } } }, '导出 SVG'),
               h('button', { disabled: !fitExists(selectedResource), onClick: () => { try { createDownload(`${selectedResource.name || 'primitive'}.css`, exportPrimitiveCss(selectedResource.fitData), 'text/css') } catch (error) { reportError(error) } } }, '导出 Shaper CSS'),
+              h('button', { disabled: !selectedResource?.imageUrl, onClick: () => void exportCompressedLua() }, '导出压缩 Lua'),
               h('button', { onClick: () => svgInput.current?.click() }, '导入 SVG'),
               h('button', { onClick: () => cssInput.current?.click() }, '导入 CSS')),
             h('div', { className: 'look2-fit-options' },
               h('div', { className: 'look2-fit-options-heading', style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
                 h('h4', null, '\u62df\u5408\u9009\u9879'),
                 h('button', { onClick: () => persistFitOptions(() => ({ ...DEFAULT_FIT_OPTIONS, shapes: [...DEFAULT_FIT_OPTIONS.shapes] })) }, '\u6062\u590d\u9ed8\u8ba4')),
-              optionNumber('图元数量', 'count', 1, 1000),
+              h('label', { className: 'look2-field' },
+                h('span', null, '算法模式'),
+                h('select', {
+                  'aria-label': '拟合算法模式',
+                  value: fitOptions.mode === 'rect-merge' ? 'rect-merge' : 'geometric',
+                  onChange: (event) => persistFitOptions((current) => event.target.value === 'rect-merge'
+                    ? { ...current, mode: 'rect-merge', tolerance: current.tolerance ?? 3 }
+                    : { defaultsVersion: 1, count: current.count, resolution: current.resolution, workers: current.workers, shapes: current.shapes, transparent: current.transparent }),
+                },
+                h('option', { value: 'geometric' }, '几何图元拟合（椭圆/矩形/三角）'),
+                h('option', { value: 'rect-merge' }, '矩形合并压缩（千星像素压缩）'))),
+              fitOptions.mode === 'rect-merge'
+                ? optionNumber('合并容差 (STD)', 'tolerance', 0, 128, 0.5)
+                : optionNumber('图元数量', 'count', 1, 1000),
               h('label', { className: 'look2-field' }, h('span', null, '分辨率'), h('select', { value: fitOptions.resolution, onChange: (event) => persistFitOptions((current) => ({ ...current, resolution: Number(event.target.value) })) }, [64, 128, 256, 512].map((value) => h('option', { key: value, value }, value)))),
-              h('label', { className: 'look2-field' }, h('span', null, `Worker 数（当前可用 ${Math.min(fitOptions.workers, Math.max(1, Number(globalThis.navigator?.hardwareConcurrency) || 1))}）`), h('input', { type: 'number', min: 1, max: 16, value: fitOptions.workers, onChange: (event) => persistFitOptions((current) => ({ ...current, workers: event.target.value })) })),
-              h('div', { className: 'look2-fit-shapes' }, ['ellipse', 'rectangle', 'triangle'].map((shape) => h('label', { key: shape }, h('input', { type: 'checkbox', checked: fitOptions.shapes.includes(shape), onChange: (event) => persistFitOptions((current) => ({ ...current, shapes: event.target.checked ? [...current.shapes, shape] : current.shapes.filter((value) => value !== shape) })) }), { ellipse: '椭圆', rectangle: '矩形', triangle: '三角形' }[shape]))),
+              fitOptions.mode !== 'rect-merge'
+                ? h('label', { className: 'look2-field' }, h('span', null, `Worker 数（当前可用 ${Math.min(fitOptions.workers, Math.max(1, Number(globalThis.navigator?.hardwareConcurrency) || 1))}）`), h('input', { type: 'number', min: 1, max: 16, value: fitOptions.workers, onChange: (event) => persistFitOptions((current) => ({ ...current, workers: event.target.value })) }))
+                : null,
+              fitOptions.mode !== 'rect-merge'
+                ? h('div', { className: 'look2-fit-shapes' }, ['ellipse', 'rectangle', 'triangle'].map((shape) => h('label', { key: shape }, h('input', { type: 'checkbox', checked: fitOptions.shapes.includes(shape), onChange: (event) => persistFitOptions((current) => ({ ...current, shapes: event.target.checked ? [...current.shapes, shape] : current.shapes.filter((value) => value !== shape) })) }), { ellipse: '椭圆', rectangle: '矩形', triangle: '三角形' }[shape])))
+                : null,
               h('label', { className: 'look2-field look2-inline-check' }, h('input', { type: 'checkbox', checked: fitOptions.transparent, onChange: (event) => persistFitOptions((current) => ({ ...current, transparent: event.target.checked })) }), '透明背景'),
               h('div', { className: 'look2-resource-actions' },
                 h('button', { className: 'primary', disabled: Boolean(progress), onClick: () => void fitOne() }, '生成拟合图元'),
@@ -689,7 +801,9 @@ export function createResourcesPanel(React) {
                 h('span', null, `${progress.name || ''} · ${progress.completed}/${progress.total} · ${progress.actualWorkers} Workers · 剩余误差 ${Number(progress.error || 0).toFixed(3)}`)) : null,
               selectedResource?.fitStats?.backend === 'qxqy-worker'
                 ? h('small', { className: 'look2-fit-quality' }, `质量估算：${selectedResource.fitStats.elementCount} 个图元，剩余误差 ${Number(selectedResource.fitStats.residualError || 0).toFixed(3)}，${selectedResource.fitStats.resolution}px`)
-                : null),
+                : selectedResource?.fitStats?.backend === 'rect-merge'
+                  ? h('small', { className: 'look2-fit-quality' }, `矩形合并估算：${selectedResource.fitStats.elementCount} 个图元（总 ${selectedResource.fitStats.blockCount} 块），MAE ${Number(selectedResource.fitStats.mae || 0).toFixed(2)}，容差 ${selectedResource.fitStats.tolerance}，${selectedResource.fitStats.resolution}px${selectedResource.fitStats.truncated ? '（已截断）' : ''}`)
+                  : null),
             urlImport,
             h('div', { className: 'look2-resource-actions' },
               h('button', { disabled: referenceCount === 0, onClick: () => void clearRefs(selectedResource.id).catch(reportError) }, '清除全部绑定'),

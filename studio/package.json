@@ -26,7 +26,8 @@
     "./gil/archive": "./gil/archive.js",
     "./gil/authoring": "./gil/authoring.js",
     "./gil/export": "./gil/export.js",
-    "./gil/export-file": "./gil/export-file.js"
+    "./gil/export-file": "./gil/export-file.js",
+    "./look2/rect-compress": "./look2/rect-compress.js"
   },
   "files": [
     "index.js",
