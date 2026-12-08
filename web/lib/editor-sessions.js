@@ -1,15 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, relative as relativePath } from 'node:path'
 import { createHash } from 'node:crypto'
 import { SimulatorController } from 'qxqy-studio/host/controller'
 import { DEFAULT_SAVE_NAME } from 'qxqy-studio'
 import { resolveWorkspaceFile, resolveWorkspaceOutput } from 'qxqy-studio/host/workspace'
 import { archivePathKey, remapArchivePath } from '../../studio/host/archive-management.js'
 import { readRenderSettings, writeRenderSettings } from '../../studio/host/render-settings.js'
-import { describeGil, parseScripts, parseGil, readGil } from 'qxqy-studio/gil'
+import { describeGil, parseScripts, readGil } from 'qxqy-studio/gil'
 import { gilToArchive } from 'qxqy-studio/gil/archive'
-import { buildGilExport } from 'qxqy-studio/gil/export'
-import { describeGilExportBlock } from 'qxqy-studio/gil/export-file'
+import { gilExportBaseName, uniqueGilExportPath, writeGilExport } from 'qxqy-studio/gil/export-file'
 
 const ACTIONS = new Set(['get', 'patch', 'look2', 'transaction', 'history', 'template', 'image-url', 'import', 'export', 'export-list', 'export-preview', 'archives', 'archive-manage', 'load-archive', 'delete-archive', 'reveal-archive', 'save', 'play', 'script-sync', 'script-sync-apply', 'image-refresh', 'render-settings', 'gil-preview', 'gil-export'])
 const stamp = path => createHash('sha256').update(readFileSync(path)).digest('hex')
@@ -73,7 +72,7 @@ export class EditorSessions {
         return { path: relative.replaceAll('\\', '/'), controls: parsed.ui.count, levelName: parsed.summary.levelName, source: String(body.path) }
       }
       if (action === 'gil-export') {
-        // 以源 .gil 为底稿，另存编辑后的文件。
+        // 以源 .gil 为底稿，另存编辑后的文件；落盘护栏与 MCP/DSH 共用 studio/gil/export-file.js。
         const state = row.controller.studio.get()
         const sourceFile = String(state.meta?.sourceFile || '')
         if (!/\.gil$/i.test(sourceFile)) throw new Error('当前工程不是从 .gil 预览打开的，没有可写回的源文件')
@@ -82,30 +81,19 @@ export class EditorSessions {
         // 那不是用户意图；存档名还是默认值时也不算改过。
         const saveName = String(state.save?.name || '')
         const projectName = saveName && saveName !== DEFAULT_SAVE_NAME ? saveName : ''
-        const result = buildGilExport(readGil(original), state.root, { projectName })
+        const exportDir = resolveWorkspaceOutput(this.workspace, '导出')
+        const outPath = uniqueGilExportPath(exportDir, gilExportBaseName(sourceFile))
+        const result = writeGilExport({ sourcePath: original, outPath, root: state.root, projectName })
         if (result.blocked) {
-          const reason = describeGilExportBlock(result)
           return {
-            ok: false, blocked: true, changed: result.changed, path: '', reason,
-            unsupported: result.unsupported.slice(0, 12), added: result.added.slice(0, 12), missing: result.missing.slice(0, 12), stats: result.stats,
+            ok: false, blocked: true, changed: result.changed, path: '', reason: result.reason,
+            unsupported: result.unsupported, added: result.added, missing: result.missing, stats: result.stats,
           }
         }
-        if (!result.buffer) return { ok: true, blocked: false, changed: 0, path: '' }
-        const base = basename(sourceFile).replace(/\.gil$/i, '')
-        const folder = '导出'
-        let relative = `${folder}/${base}-写回.gil`
-        for (let index = 2; existsSync(resolveWorkspaceOutput(this.workspace, relative)); index += 1) {
-          relative = `${folder}/${base}-写回.${index}.gil`
-        }
-        const target = resolveWorkspaceOutput(this.workspace, relative)
-        mkdirSync(dirname(target), { recursive: true })
-        // 写盘前用自家解析器再读一遍：头尾自洽才算写对，否则不落盘。
-        const reopened = parseGil(result.buffer, relative)
-        if (!reopened.headerValid || !reopened.trailerValid) throw new Error('写回结果头尾不自洽，已放弃写入')
-        writeFileSync(target, result.buffer)
+        if (!result.path) return { ok: true, blocked: false, changed: 0, path: '' }
         return {
-          ok: true, blocked: false, path: relative.replaceAll('\\', '/'), changed: result.changed,
-          bytes: result.buffer.length, source: sourceFile, stats: result.stats,
+          ok: true, blocked: false, path: relativePath(this.workspace, result.path).replaceAll('\\', '/'),
+          changed: result.changed, bytes: result.bytes, source: sourceFile, stats: result.stats,
         }
       }
       if (action === 'image-refresh') {

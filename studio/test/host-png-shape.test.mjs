@@ -29,22 +29,30 @@ const snapshot = {
     box('circle', { left: 20, bottom: 20, gilShape: { assetId: 100002, color: 0xff3355ff } }),
     box('triangle', { left: 190, bottom: 20, gilShape: { assetId: 100003, color: 0xff22cc44 } }),
     box('ring', { left: 20, bottom: 180, width: 120, height: 100, gilShape: { assetId: 100006, color: 0xffcc44cc } }),
-    // 非内置图元 id：没有代理画法，应该还是占位框。
-    box('custom', { left: 190, bottom: 180, width: 120, height: 100, gilShape: { assetId: 106057, color: 0xffffffff } }),
+    // 已知图库编号（非 100001–100006 几何图元）：走 sprite 贴图渲染。
+    box('catalog', { left: 190, bottom: 180, width: 120, height: 100, gilShape: { assetId: 106057, color: 0xffffffff, slice: true } }),
+    // 图库外未知编号：没有代理画法，应该还是占位框。
+    box('unknown', { left: 190, bottom: 180, width: 120, height: 100, gilShape: { assetId: 9999999, color: 0xffffffff } }),
   ],
 }
 
 const hash = (buffer) => createHash('sha256').update(buffer).digest('hex')
 
-test('host png draws .gil shapes as proxies, and only for builtin primitive ids', async () => {
+test('host png draws .gil shapes for builtin primitives and known catalog sprites, leaving unknown ids as placeholders', async () => {
   const withShapes = (await renderEditorPng(snapshot, {})).data
   const stripped = { ...snapshot, boxes: snapshot.boxes.map((item) => { const next = { ...item }; delete next.gilShape; return next }) }
   const withoutShapes = (await renderEditorPng(stripped, {})).data
   assert.notEqual(hash(withShapes), hash(withoutShapes), '形状应该改变画面')
 
-  // 只留那个非内置 id：剥掉 gilShape 后画面应完全一致（它本来就该走占位框）。
-  const customOnly = { ...snapshot, boxes: [snapshot.boxes[3]] }
-  const customWith = (await renderEditorPng(customOnly, {})).data
-  const customWithout = (await renderEditorPng({ ...customOnly, boxes: [{ ...snapshot.boxes[3], gilShape: undefined }] }, {})).data
-  assert.equal(hash(customWith), hash(customWithout), '非内置图元 id 不应被画成图元')
+  // 已知图库编号 106057：应按贴图渲染，与占位框不同。
+  const catalogOnly = { ...snapshot, boxes: [snapshot.boxes[3]] }
+  const catalogWith = (await renderEditorPng(catalogOnly, {})).data
+  const catalogWithout = (await renderEditorPng({ ...catalogOnly, boxes: [{ ...snapshot.boxes[3], gilShape: undefined }] }, {})).data
+  assert.notEqual(hash(catalogWith), hash(catalogWithout), '已知图库编号 106057 应走贴图渲染而不是占位框')
+
+  // 图库外未知编号：剥掉 gilShape 后画面应完全一致（仍然走占位框）。
+  const unknownOnly = { ...snapshot, boxes: [snapshot.boxes[4]] }
+  const unknownWith = (await renderEditorPng(unknownOnly, {})).data
+  const unknownWithout = (await renderEditorPng({ ...unknownOnly, boxes: [{ ...snapshot.boxes[4], gilShape: undefined }] }, {})).data
+  assert.equal(hash(unknownWith), hash(unknownWithout), '图库外未知 id 不应被画成图元')
 })

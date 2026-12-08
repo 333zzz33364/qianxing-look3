@@ -70,8 +70,9 @@ export function layoutTree(root, canvasId, platform = typeof canvasId === 'objec
         gilType: String(node.meta.gilType),
         ...(node.meta.gilBuiltinId != null ? { gilBuiltinId: node.meta.gilBuiltinId } : {}),
       } : {}),
-      // .gil 自定义形状：{ assetId, color }，舞台直接画成对应图元而不是占位框。
+      // .gil 自定义形状：{ assetId, color, slice? }，舞台直接画成对应图元或图库贴图而不是占位框。
       ...(node.meta?.gilShape ? { gilShape: node.meta.gilShape } : {}),
+      ...(node.meta?.gilImageBinding ? { gilImageBinding: node.meta.gilImageBinding } : {}),
       ...(node.kind === 'keyhint' ? { keyHint: resolveKeyHint(node, platform, keyHintDevice) } : {}),
       ...(['animation', 'fullscreen'].includes(node.kind) ? { animationId: node.animationId ?? null,
         playSoundEffect: node.playSoundEffect !== false, layer: node.layer || 'AboveAllControls' } : {}),

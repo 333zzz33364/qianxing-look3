@@ -70,6 +70,9 @@ function buildNode(entry, isRoot) {
     if (entry.imageId != null) extras.imageId = entry.imageId
     if (entry.imageColor != null) extras.imageColor = entry.imageColor
   }
+  if ((kind === 'animation' || kind === 'fullscreen') && entry.animationId != null) {
+    extras.animationId = String(entry.animationId)
+  }
   if (kind === 'textbox') {
     // .gil 的文本框不一定带文案；没有就显示控件名，否则预览里是一片空白框。
     const text = entry.textbox?.text ?? ''
@@ -82,8 +85,18 @@ function buildNode(entry, isRoot) {
   if (kind === 'image' && Object.hasOwn(entry, 'imageId')) node.meta.gilImportedImageId = entry.imageId
   // 记录打开时的颜色，导出时可区分用户改白与旧预览的默认白色。
   if (kind === 'image' && Object.hasOwn(entry, 'imageColor')) node.meta.gilImportedImageColor = node.imageColor
-  // 自定义形状：{ assetId 内置图元 id, color 0xAARRGGBB }。舞台据此直接画矩形/圆/三角/星/环。
-  if (entry.shape) node.meta = { ...(node.meta ?? {}), gilShape: { assetId: entry.shape.assetId ?? null, color: entry.shape.color ?? null } }
+  if (kind === 'image' && entry.imageBinding) node.meta.gilImageBinding = entry.imageBinding
+  // 自定义形状：{ assetId 图元/图库 id, color 0xAARRGGBB, slice? }。舞台据此直接画图元或图库贴图。
+  if (entry.shape) {
+    node.meta = {
+      ...(node.meta ?? {}),
+      gilShape: {
+        assetId: entry.shape.assetId ?? null,
+        color: entry.shape.color ?? null,
+        ...(entry.shape.slice ? { slice: true } : {}),
+      },
+    }
+  }
   if (entry.type?.conf === 'builtin' && entry.type.builtinId != null) node.meta = { ...(node.meta ?? {}), gilBuiltinId: entry.type.builtinId }
   if (entry.components?.length) node.meta = { ...(node.meta ?? {}), gilComponents: entry.components.map((component) => component.component) }
   node.children = entry.nodes.map((child) => buildNode(child, false))

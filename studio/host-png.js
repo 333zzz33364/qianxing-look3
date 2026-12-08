@@ -481,12 +481,20 @@ function drawEditorItem(ctx, item, canvasHeight, assets) {
   applyItemTransform(ctx, box, canvasHeight)
   const x = -box.width / 2
   const y = -box.height / 2
-  // .gil 自定义形状：meta 上是 { assetId 内置图元 id, color 0xAARRGGBB }。走与图片图元同一套代理画法，
-  // 这样 host PNG（编辑器截图、agent 截图）和舞台 DOM 看到的是同一个形状，不会一边画图元一边画虚线框。
+  // .gil 自定义形状：meta 上是 { assetId 图元/图库 id, color 0xAARRGGBB, slice? }。
+  // 内置图元走矢量代理，其余已知图库编号（106057、100151…）走 sprite 贴图，与舞台 DOM 保持一致。
   if (item.gilShape) {
-    const primitive = imagePrimitive(Number(item.gilShape.assetId), 'StaticReference')
-    if (primitive !== 'missing' && primitive !== 'sprite') {
-      drawPrimitive(ctx, { ...item, primitive, imageColor: item.gilShape.color ?? 0xffffffff }, box.width, box.height, assets)
+    const assetId = Number(item.gilShape.assetId)
+    const primitive = imagePrimitive(assetId, 'StaticReference')
+    if (primitive !== 'missing') {
+      drawPrimitive(ctx, {
+        ...item,
+        primitive,
+        imageSource: 'StaticReference',
+        imageId: assetId,
+        imageType: item.gilShape.slice ? 'Stretch' : 'Basic',
+        imageColor: item.gilShape.color ?? 0xffffffff,
+      }, box.width, box.height, assets)
       ctx.restore()
       return
     }

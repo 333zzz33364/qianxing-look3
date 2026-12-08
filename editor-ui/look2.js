@@ -2476,18 +2476,39 @@ nav[aria-label="look2.0 工作区"]{position:relative!important;flex:0 0 54px!im
         const { src, borderUrl, original, sharedImage, fitContain } = stageImageSource(box)
         const tint = colorParts(box.imageColor)
         const imageType = String(original?.properties?.imageType ?? box.imageType ?? box.base?.imageType ?? 'Basic').toLowerCase() === 'stretch' ? 'Stretch' : 'Basic'
+        const binding = box.gilImageBinding
+        const bindingSuffix = binding?.mode === 'variable' ? ` · 动态(${binding.name})`
+          : binding?.mode === 'ref' ? ` · 引用 ${binding.guid}`
+          : binding?.mode === 'empty' ? ' · 空图片'
+          : ''
         return h(StageImage, { src, tint, imageType, borderUrl, sharedImage, fitContain, maskBox: box, contourMask: renderSettings.maskContour === 'contour', contentOpacity: stageBoxAlpha(box),
-          label: `${box.name}${box.imageId != null ? ` · ${box.imageId}` : ''}` }, children)
+          label: `${box.name}${box.imageId != null ? ` · ${box.imageId}` : bindingSuffix}` }, children)
       }
       if (box.kind === 'button') {
         const fontSize = Math.max(1, Number(box.fontSize || 12) * stageScale)
         return h('div', { className: 'look2-stage-text', style: { justifyContent: 'center', alignItems: 'center', color: '#fff', background: '#3268cf', border: '1px solid #70a0ff', borderRadius: `${Math.max(3, 6 * stageScale)}px`, fontSize: `${fontSize}px` } }, String(box.text || box.name || ''))
       }
-      // .gil 自定义形状：Details.84 = { 颜色 0xAARRGGBB, 内置图元 id }，直接画成对应图元。
-      // 100001 矩形 / 100002 圆 / 100003 等腰三角 / 100004 四角星 / 100005 五角星 / 100006 圆环（内外径 0.8）。
+      // .gil 自定义形状：Details.84 = { 颜色 0xAARRGGBB, 图元/图库 id, 九宫格拉伸 }。
+      // 100001–100006 画矢量代理；其余已知图库编号（106057、100151…）直接按图库贴图渲染。
       if (box.gilShape) {
         const shape = gilShapeElement(box.gilShape)
         if (shape) return shape
+        const shapeId = Number(box.gilShape.assetId)
+        if (isKnownImageId(shapeId)) {
+          const shapeImageType = box.gilShape.slice ? 'Stretch' : 'Basic'
+          const shapeBox = {
+            ...box,
+            imageSource: 'StaticReference',
+            imageId: shapeId,
+            imageType: shapeImageType,
+            imageColor: box.gilShape.color ?? 0xffffffff,
+            base: { ...(box.base || {}), imageSource: 'StaticReference', imageId: shapeId, imageType: shapeImageType },
+          }
+          const { src, borderUrl, sharedImage, fitContain } = stageImageSource(shapeBox)
+          const tint = colorParts(shapeBox.imageColor)
+          return h(StageImage, { src, tint, imageType: shapeImageType, borderUrl, sharedImage, fitContain, maskBox: shapeBox, contourMask: renderSettings.maskContour === 'contour', contentOpacity: stageBoxAlpha(box),
+            label: `${box.name} · ${shapeId}` }, children)
+        }
       }
       // .gil 预览里映射不了的类型（容器变体、开关、摇杆…）统一落成容器，
       // 以前在舞台上是空白框。带着原存档的类型名画一个虚线占位，至少看得出「这里有个什么控件」。

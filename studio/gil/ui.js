@@ -192,6 +192,31 @@ export function isDirectStaticImage(fields) {
   })
 }
 
+// 非直接静态图片（Details.31）的绑定模式：变量名绑定 / 运行时 GUID 引用 / 空图。
+function readImageBinding(imageFields) {
+  const refOf = (tag) => {
+    const raw = takeBytes(imageFields, tag)?.value ?? null
+    if (!raw || !raw.length) return null
+    try { return takeVarint(parseFields(raw), 4)?.value ?? null } catch { return null }
+  }
+  const refGuid = refOf(6) ?? refOf(10)
+  const tag3 = takeBytes(imageFields, 3)?.value ?? null
+  if (tag3 && tag3.length) {
+    try {
+      const nameBytes = takeBytes(parseFields(tag3), 502)?.value ?? null
+      const name = nameBytes ? decodeText(nameBytes).trim() : ''
+      if (name) return { mode: 'variable', name, ...(refGuid != null ? { guid: refGuid } : {}) }
+    } catch {}
+  }
+  const tag7 = takeBytes(imageFields, 7)?.value ?? null
+  if (tag7 && tag7.length) {
+    const name = decodeText(tag7).trim()
+    if (name) return { mode: 'variable', name, ...(refGuid != null ? { guid: refGuid } : {}) }
+  }
+  if (refGuid != null) return { mode: 'ref', guid: refGuid }
+  return { mode: 'empty' }
+}
+
 function readData(bytes) {
   const fields = parseFields(bytes)
   const row = {
@@ -206,6 +231,8 @@ function readData(bytes) {
     imageId: null,
     directImageId: false,
     imageColor: null,
+    imageBinding: null,
+    animationId: null,
     shape: null,
   }
   const value = fields.find((field) => field.wire === 2 && field.tag !== 503) ?? null
@@ -246,14 +273,24 @@ function readData(bytes) {
       row.imageId = takeVarint(imageFields, 2)?.value ?? null
       row.directImageId = row.component === 21 && isDirectStaticImage(imageFields)
       row.imageColor = takeVarint(imageFields, 4)?.value ?? null
+      if (row.component === 21 && !row.directImageId) row.imageBinding = readImageBinding(imageFields)
     }
-    // 自定义形状（组件 63/67/73/74）：503 → 84 → { 502 颜色 0xAARRGGBB, 503 内置图元 id }，没有别的参数。
+    // 界面动效（组件 22）：Details.32.502；全屏界面动效（组件 39）：Details.49.501。
+    if (row.component === 22) {
+      const vfxBytes = takeBytes(detailFields, 32)?.value ?? null
+      if (vfxBytes && vfxBytes.length) row.animationId = takeVarint(parseFields(vfxBytes), 502)?.value ?? null
+    } else if (row.component === 39) {
+      const vfxBytes = takeBytes(detailFields, 49)?.value ?? null
+      if (vfxBytes && vfxBytes.length) row.animationId = takeVarint(parseFields(vfxBytes), 501)?.value ?? null
+    }
+    // 自定义形状（组件 63/67/73/74）：503 → 84 → { 502 颜色 0xAARRGGBB, 503 图元/图库 id, 504 九宫格拉伸 }。
     const shapeBytes = takeBytes(detailFields, 84)?.value ?? null
     if (shapeBytes) {
       const shapeFields = parseFields(shapeBytes)
       const color = takeVarint(shapeFields, 502)?.value ?? null
       const assetId = takeVarint(shapeFields, 503)?.value ?? null
-      if (color != null || assetId != null) row.shape = { assetId, color }
+      const slice = takeVarint(shapeFields, 504)?.value === 1
+      if (color != null || assetId != null) row.shape = { assetId, color, ...(slice ? { slice: true } : {}) }
     }
     const textboxBytes = takeBytes(detailFields, 19)?.value ?? null
     if (textboxBytes) row.textbox = readTextBox(textboxBytes)
@@ -318,6 +355,8 @@ function readWrapper(bytes, index) {
     imageId: dataRows.find((row) => row.imageId != null)?.imageId ?? null,
     directImageId: dataRows.some(row => row.directImageId),
     imageColor: dataRows.find((row) => row.imageColor != null)?.imageColor ?? null,
+    imageBinding: dataRows.find((row) => row.imageBinding)?.imageBinding ?? null,
+    animationId: dataRows.find((row) => row.animationId != null)?.animationId ?? null,
     shape: dataRows.find((row) => row.shape)?.shape ?? null,
     components,
   }

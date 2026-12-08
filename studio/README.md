@@ -174,7 +174,7 @@ node scripts/gil-read.mjs 存档解析/控件对照/1.gil --authoring 预览.jso
 | `gil/write.js` | 容器层：20 字节头重算、顶层段整段替换、恒等重写与段指纹（证明头尾算法对） |
 | `gil/rewrite.js` | 段 9 逐字段改写：只替换被点名的叶子，其余用 `parseFields` 的 `raw` 原样拼回（不重排字段、不重量化 float、不丢未知字段） |
 | `gil/export.js` | 对比源档与当前工程，收集下列字段的改动，检查控件增删和不支持的改动 |
-| `gil/export-file.js` | 为 MCP/DSH 选择输出路径、检查覆盖条件、落盘前复核容器头尾；Web 也使用本模块的拒绝原因说明 |
+| `gil/export-file.js` | 为 Web/MCP/DSH 统一选择输出路径、检查覆盖条件、落盘前复核容器头尾与生成拒绝原因 |
 
 | 可写回的改动 | 验证记录 |
 | --- | --- |

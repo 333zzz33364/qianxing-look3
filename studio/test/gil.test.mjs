@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { buildGil, buildFullGil, LEVEL_NAME, TEMPLATE_NAME, ENTITY_NAME } from './gil-fixture.js'
+import { buildGil, buildFullGil, gilDataRow, LEVEL_NAME, TEMPLATE_NAME, ENTITY_NAME } from './gil-fixture.js'
 import { parseGil, summarize, readGil, levelName, parseControlGroups, parseScripts, describeGil, readGilFile, formatGilReport, formatControlTree, parseScene, summarizeScene, parseGraphs } from '../gil/index.js'
 import { gilToSeed } from '../gil/authoring.js'
 import { gilToArchive } from '../gil/archive.js'
@@ -581,4 +581,62 @@ test('export: control count changes are refused, not silently dropped', () => {
   const removed = buildGilExport(gil, root)
   assert.equal(removed.blocked, true)
   assert.deepEqual(removed.missing, ['103'])
+})
+
+test('preview: parses UI animationId (comp 22 & 39), shape slice, and dynamic image bindings without false export diffs', () => {
+  const gil = parseGil(buildGil({
+    icon: {
+      imageColor: 0xffffffff,
+      imageFields: [
+        encodeField(1, 0, 1),
+        encodeBytesField(3, Buffer.concat([encodeField(501, 0, 100), encodeStringField(502, '报幕索引')])),
+      ],
+    },
+    shape: { color: 0xff336699, assetId: 106057, slice: true },
+    extras: [
+      { guid: 106, name: '界面动效A', rows: [gilDataRow(22, 1062, { animationId: 10001081 })] },
+      { guid: 107, name: '全屏动效B', rows: [gilDataRow(39, 1072, { animationId: 10002030 })] },
+      {
+        guid: 108,
+        name: '引用图片',
+        rows: [gilDataRow(21, 1082, {
+          imageColor: 0xffffffff,
+          imageFields: [encodeBytesField(6, Buffer.concat([encodeField(2, 0, 1), encodeField(3, 0, 8), encodeField(4, 0, 1073940815)]))],
+        })],
+      },
+    ],
+  }))
+  const ui = parseControlGroups(gil)
+  assert.equal(ui.entries.find((e) => e.guid === 106).animationId, 10001081)
+  assert.equal(ui.entries.find((e) => e.guid === 107).animationId, 10002030)
+  assert.deepEqual(ui.entries.find((e) => e.guid === 105).shape, { assetId: 106057, color: 0xff336699, slice: true })
+  assert.deepEqual(ui.entries.find((e) => e.guid === 101).imageBinding, { mode: 'variable', name: '报幕索引' })
+  assert.deepEqual(ui.entries.find((e) => e.guid === 108).imageBinding, { mode: 'ref', guid: 1073940815 })
+
+  const seed = gilToSeed(ui)
+  const studio = createStudio(seed)
+  const snap = studio.get()
+  const animNode = nodeByGuid(snap.root, 106)
+  const fullNode = nodeByGuid(snap.root, 107)
+  const shapeNode = nodeByGuid(snap.root, 105)
+  const varImgNode = nodeByGuid(snap.root, 101)
+  const refImgNode = nodeByGuid(snap.root, 108)
+  assert.equal(animNode.animationId, '10001081')
+  assert.equal(fullNode.animationId, '10002030')
+  assert.deepEqual(shapeNode.meta.gilShape, { assetId: 106057, color: 0xff336699, slice: true })
+  assert.deepEqual(varImgNode.meta.gilImageBinding, { mode: 'variable', name: '报幕索引' })
+  assert.deepEqual(refImgNode.meta.gilImageBinding, { mode: 'ref', guid: 1073940815 })
+
+  // inspector 透传给舞台与 host-png。
+  const boxes = snap.boxes
+  assert.equal(boxes.find((b) => b.id === animNode.id).animationId, '10001081')
+  assert.equal(boxes.find((b) => b.id === fullNode.id).animationId, '10002030')
+  assert.deepEqual(boxes.find((b) => b.id === shapeNode.id).gilShape, { assetId: 106057, color: 0xff336699, slice: true })
+  assert.deepEqual(boxes.find((b) => b.id === varImgNode.id).gilImageBinding, { mode: 'variable', name: '报幕索引' })
+  assert.deepEqual(boxes.find((b) => b.id === refImgNode.id).gilImageBinding, { mode: 'ref', guid: 1073940815 })
+
+  // 零改动写回不误判。
+  const untouched = buildGilExport(gil, snap.root)
+  assert.equal(untouched.blocked, false)
+  assert.equal(untouched.changed, 0)
 })
