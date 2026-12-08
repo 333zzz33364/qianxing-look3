@@ -88,6 +88,16 @@ test('effect authoring preserves IDs/settings in JSON and projects numeric IDs t
   } finally { loaded.playStop() }
 })
 
+test('#31 changing only the effect ID or layer keeps the inactive server asset in a GIA package', () => {
+  for (const [key, value] of [['animationId', '10001017'], ['layer', 'BelowAllControls']]) {
+    const studio = createStudio()
+    studio.patch({ op: 'set', id: 'n10', key, value })
+    studio.patch({ op: 'selectAsset', assetType: 'client-control-template' })
+    const { files } = createStudio(studio.archiveData()).exportData('save-gia')
+    assert.ok(files.some(file => file.filename.endsWith('服务器控件模板.gia')))
+  }
+})
+
 test('headless PNG reports omitted video without fetching effects or advancing the manual runtime', async t => {
   const controller = new SimulatorController('', { clockMode: 'manual', imageAssets: { prepare: async () => ({ warnings: [] }) } })
   t.after(() => controller.dispose())

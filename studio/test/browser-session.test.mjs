@@ -509,6 +509,12 @@ test('browser key mapping covers the documented 58 keyboard/mouse bindings and o
   assert.deepEqual([...actual].sort(), documented.sort())
   assert.equal(keyEventName({ code: 'KeyY', key: 'j' }, 'Down'), 'KeyboardCraftspersonKey19Down')
   assert.equal(keyEventName({ code: 'KeyF', key: 'D' }, 'Up'), 'KeyboardMoveRightKeyUp')
+  for (const phase of ['Down', 'Up']) for (const digit of '1234567890') {
+    const expected = `KeyboardCraftspersonKey${Number(digit) || 10}${phase}`
+    assert.equal(keyEventName({ code: `Numpad${digit}`, key: digit }, phase), expected)
+    assert.equal(keyEventName({ code: '', key: digit }, phase), expected)
+  }
+  assert.equal(keyEventName({ code: 'Numpad2', key: 'ArrowDown' }, 'Down'), '')
   for (const event of [{ code: 'KeyJ', key: 'c' }, { code: 'KeyW', key: 'n' }, { code: 'KeyB', key: 'b' },
     { code: 'BracketRight' }, { code: 'Backslash' }, { code: 'Escape' },
     { code: 'KeyJ', key: 'Process' }, { code: 'KeyJ', key: 'j', isComposing: true }]) {

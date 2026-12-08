@@ -12,8 +12,14 @@ test('preview and shared play pages deliver keys, honor toggles and release poin
 }, async t => {
   const directory = mkdtempSync(join(tmpdir(), 'qxqy-key-input-'))
   const studio = createStudio()
-  const names = ['CraftspersonKey10', 'CraftspersonKey19', 'CraftspersonKey23', 'CraftspersonKey33',
-    'MoveForwardKey', 'JumpKey', 'InteractKey', 'NormalAttackKey', 'SprintKey']
+  const bindings = [
+    ['0', 'Digit0', 'CraftspersonKey10'], ['j', 'KeyY', 'CraftspersonKey19'],
+    ['F5', 'F5', 'CraftspersonKey23'], [',', 'Comma', 'CraftspersonKey33'],
+    [' ', 'Space', 'JumpKey'], ['f', 'KeyF', 'InteractKey'],
+    ['e', 'KeyE', 'CharacterSkill1Key'], ['q', 'KeyQ', 'CharacterSkill2Key'],
+    ['r', 'KeyR', 'CharacterSkill3Key'], ['t', 'KeyT', 'CharacterSkill4Key'],
+  ]
+  const names = [...bindings.map(([, , name]) => name), 'MoveForwardKey', 'NormalAttackKey', 'SprintKey']
   studio.patch({ op: 'addScript', path: 'keys.lua', controlId: 'n1', controlAsset: 'server-control-template', source: `
 function OnStart()
   script.object.showCursor = true
@@ -82,10 +88,9 @@ end` })
       assert.fail(JSON.stringify(await logs()))
     }
     await focus()
-    for (const [key, code, name] of [['0', 'Digit0', 'CraftspersonKey10'], ['j', 'KeyY', 'CraftspersonKey19'],
-      ['F5', 'F5', 'CraftspersonKey23'], [',', 'Comma', 'CraftspersonKey33'], [' ', 'Space', 'JumpKey'], ['f', 'KeyF', 'InteractKey']]) {
+    for (const [key, code, name] of bindings) {
       await browser.key(key, code)
-      await until(rows => rows.includes(`Keyboard${name}Up`))
+      await until(rows => rows.includes(`Keyboard${name}Down`) && rows.includes(`Keyboard${name}Up`))
     }
     assert.equal(await evaluate('document.readyState'), 'complete', 'F5 must reach Lua instead of reloading')
     await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW' }, browser.sessionId)

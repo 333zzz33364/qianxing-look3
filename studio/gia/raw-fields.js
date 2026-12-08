@@ -59,17 +59,17 @@ const KIND_FIELDS = Object.freeze({
     { key: 'gridField512', label: '网格标记 field512', type: 'number', defaultValue: 1, wire: 'GridViewConfig.field512' },
   ],
   keyhint: [
-    { key: 'keyHintField501', label: '按键提示 field501', type: 'number', defaultValue: 1, wire: 'KeyHintConfig.field501' },
-    { key: 'keyHintField502', label: '键鼠键位原始值', type: 'number', defaultValue: 1, wire: 'KeyHintConfig.field502' },
+    { key: 'keyHintField501', label: '键鼠键位原始值', type: 'number', defaultValue: 1, wire: 'KeyHintConfig.field501' },
+    { key: 'keyHintField502', label: '手柄键位原始值', type: 'number', defaultValue: 1, wire: 'KeyHintConfig.field502' },
   ],
   image: [
     { key: 'imageSlotType', label: '图片类型原始值', type: 'number', defaultValue: 0, wire: 'ImageSlotConfig.imageType' },
     { key: 'imageField502', label: '图片标记 field502', type: 'number', defaultValue: 1, wire: 'ImageConfig.field502' },
-    { key: 'imageField503', label: '横向填充起点原始值', type: 'number', defaultValue: 0, wire: 'ImageConfig.field503' },
-    { key: 'imageField506', label: '90度填充起点原始值', type: 'number', defaultValue: 0, wire: 'ImageConfig.field506' },
-    { key: 'imageField504', label: '图片标记 field504', type: 'number', defaultValue: 1, wire: 'ImageConfig.field504' },
-    { key: 'imageField505', label: '图片标记 field505', type: 'number', defaultValue: 1, wire: 'ImageConfig.field505' },
-    { key: 'imageField507', label: '图片标记 field507', type: 'number', defaultValue: 2, wire: 'ImageConfig.field507' },
+    { key: 'imageField503', label: '水平填充方向', type: 'number', defaultValue: 0, wire: 'ImageConfig.field503' },
+    { key: 'imageField504', label: '垂直填充方向', type: 'number', defaultValue: 1, wire: 'ImageConfig.field504' },
+    { key: 'imageField505', label: '顺时针填充标记', type: 'number', defaultValue: 1, wire: 'ImageConfig.field505' },
+    { key: 'imageField506', label: '90 度填充起点', type: 'number', defaultValue: 0, wire: 'ImageConfig.field506' },
+    { key: 'imageField507', label: '180/360 度填充起点', type: 'number', defaultValue: 2, wire: 'ImageConfig.field507' },
     {
       key: 'imageFillType',
       label: '填充形状枚举原始值',
@@ -115,10 +115,10 @@ export function createGiaRaw(kind, source = {}) {
     const value = Object.hasOwn(source || {}, definition.key) ? source[definition.key] : definition.defaultValue
     out[definition.key] = sanitizeRawFieldValue(definition, value)
   }
-  if (kind === 'reference') {
-    // Opaque wire payloads are internal preservation fields, never inspector
-    // properties or inferred template indices. Keep them across JSON reloads.
-    for (const key of ['templateRefSlotBase64', 'templateRefOuterBase64']) {
+  if (kind === 'reference' || kind === 'animation') {
+    // Internal preservation fields survive JSON reloads and stay out of the inspector.
+    const keys = kind === 'reference' ? ['templateRefSlotBase64', 'templateRefOuterBase64'] : ['effectConfigBase64', 'effectOuterBase64']
+    for (const key of keys) {
       if (!Object.hasOwn(source || {}, key)) continue
       const value = source[key]
       if (typeof value !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {

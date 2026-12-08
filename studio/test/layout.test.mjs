@@ -775,7 +775,7 @@ test('all eleven client control types are authorable without exposing protocol f
 
 test('business fields edit GIA slots while unknown values remain hidden and lossless', () => {
   const source = createStudio()
-  source.patch({ op: 'set', id: 'n10', key: 'animationId', value: 'effect-index-1007' })
+  source.patch({ op: 'set', id: 'n10', key: 'animationId', value: '10001017' })
   source.patch({ op: 'set', id: 'n4', key: 'referencedPrefabId', value: 'template-index-2008' })
   source.patch({ op: 'set', id: 'n5', key: 'previewCount', value: 12 })
   source.patch({ op: 'set', id: 'n10', key: 'giaRaw.genericField501', value: 37 })
@@ -789,7 +789,7 @@ test('business fields edit GIA slots while unknown values remain hidden and loss
   const effectInspector = source.get().inspector.fields
   const effectField = effectInspector.find((field) => field.key === 'animationId')
   assert.equal(effectField.label, '动效索引')
-  assert.equal(effectField.value, 'effect-index-1007')
+  assert.equal(effectField.value, '10001017')
   assert.equal(effectField.type, 'string')
   assert.equal(effectInspector.some((field) => field.key.startsWith('giaRaw.') || field.raw || field.wire), false)
 
@@ -798,8 +798,8 @@ test('business fields edit GIA slots while unknown values remain hidden and loss
   target.importData('gia', exported.data, exported.filename)
   const nodes = new Map()
   walk(target._project.root, (node) => nodes.set(node.kind, node))
-  assert.equal(nodes.get('animation').animationId, 'effect-index-1007')
-  assert.equal(nodes.get('animation').giaRaw.effectSlot, 'effect-index-1007')
+  assert.equal(nodes.get('animation').animationId, '10001017')
+  assert.equal(nodes.get('animation').giaRaw.effectSlot, '10001017')
   assert.equal(nodes.get('reference').referencedPrefabId, 'template-index-2008')
   assert.equal(nodes.get('grid').previewCount, 12)
   assert.equal(nodes.get('animation').giaRaw.genericField501, 37)
@@ -814,7 +814,7 @@ test('business fields edit GIA slots while unknown values remain hidden and loss
   verify.importData('gia', exportedAgain.data, exportedAgain.filename)
   const verifiedNodes = new Map()
   walk(verify._project.root, (node) => verifiedNodes.set(node.kind, node))
-  assert.equal(verifiedNodes.get('animation').animationId, 'effect-index-1007')
+  assert.equal(verifiedNodes.get('animation').animationId, '10001017')
   assert.equal(verifiedNodes.get('reference').referencedPrefabId, 'template-index-2008')
   assert.equal(verifiedNodes.get('grid').previewCount, 12)
   assert.equal(verifiedNodes.get('grid').giaRaw.gridField507, 17)

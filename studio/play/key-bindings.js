@@ -21,7 +21,10 @@ export function keyEventName(event, phase) {
   const key = String(event.key || '')
   // Letters follow the typed letter on non-QWERTY layouts. An unsupported
   // letter must not fall through to a different physical letter's binding.
-  const code = /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : event.code
+  let code = /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : event.code
+  // A numpad in numeric mode and a keyboard exposing only the typed digit
+  // can use the same ten bindings without inventing any Lua enum values.
+  if (/^[0-9]$/.test(key) && (!code || code === 'Unidentified' || code === `Numpad${key}`)) code = `Digit${key}`
   const name = keyCodes.get(code)
   return name ? `Keyboard${name}${phase}` : ''
 }

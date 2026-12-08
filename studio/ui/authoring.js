@@ -47,7 +47,7 @@ function clonePlatformMap(src) {
 }
 
 
-export function createNode(kind, extras = {}) {
+export function createNode(kind, extras = {}, options = {}) {
   if (!KIND_LABELS[kind]) throw new Error(`unknown kind: ${kind}`)
   if (Object.hasOwn(extras, 'transformByCanvas')) assertPlatformNode(extras)
   const isRootContainer = extras.isRootContainer === true
@@ -174,8 +174,9 @@ export function createNode(kind, extras = {}) {
     if (!Object.hasOwn(extras.giaRaw || {}, 'gridField511')) node.giaRaw.gridField511 = Math.trunc(node.previewCount)
   }
   if (kind === 'keyhint') {
-    for (const [device, rawKey] of [['keyboard', 'keyHintField502'], ['controller', 'keyHintField501']]) {
-      const value = normalizeKeyHintCode(extras[`${device}KeyCode`] ?? extras.giaRaw?.[rawKey] ?? 1, device)
+    node.keyHintFieldOrder = 2
+    for (const [device, rawKey] of [['keyboard', 'keyHintField501'], ['controller', 'keyHintField502']]) {
+      const value = normalizeKeyHintCode(extras[`${device}KeyCode`] ?? extras.giaRaw?.[rawKey] ?? 1, device, options)
       node[`${device}KeyCode`] = value
       if (typeof value === 'number') node.giaRaw[rawKey] = value
     }
@@ -458,8 +459,13 @@ export function sanitizeNode(node) {
     extras.previewCount = node.previewCount
   }
   if (node.kind === 'keyhint') {
-    extras.keyboardKeyCode = node.keyboardKeyCode ?? null
-    extras.controllerKeyCode = node.controllerKeyCode ?? null
+    const legacy = node.keyHintFieldOrder === undefined
+    // Old imports saved the numbers under the opposite device. Recover the wire
+    // values, while keeping any explicit enum names under their chosen device.
+    extras.keyboardKeyCode = legacy && typeof node.keyboardKeyCode !== 'string'
+      ? node.giaRaw?.keyHintField501 ?? node.keyboardKeyCode : node.keyboardKeyCode
+    extras.controllerKeyCode = legacy && typeof node.controllerKeyCode !== 'string'
+      ? node.giaRaw?.keyHintField502 ?? node.controllerKeyCode : node.controllerKeyCode
   }
   if (node.kind === 'animation' || node.kind === 'fullscreen') {
     extras.animationId = node.animationId ?? null
@@ -467,7 +473,7 @@ export function sanitizeNode(node) {
     if (node.kind === 'animation') extras.layer = node.layer ?? null
   }
   extras.isRootContainer = node.kind === 'container' && looksFullscreen(node.transformByPlatform)
-  const clean = createNode(node.kind, extras)
+  const clean = createNode(node.kind, extras, { preserveInvalidKeyHint: true })
   clean.children = (node.children || []).map((c) => sanitizeNode(c))
   return clean
 }

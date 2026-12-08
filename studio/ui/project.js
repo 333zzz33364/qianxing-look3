@@ -24,13 +24,13 @@ import {
 import { readCurrentTransform, syncPlatformTransforms } from './sync.js'
 import { hitTest, inspectorDto, layoutTree, painterBoxes, treeRows } from './inspector.js'
 import { rawFieldDefinition, sanitizeRawFieldValue } from '../gia/raw-fields.js'
-import { assignGuids } from '../gia/codec.js'
+import { assignGuids, restoreStoredAnimationLayer } from '../gia/codec.js'
 import { collectUsedGuids, nextFreeGuid } from '../gia/guid.js'
 import { migrateLayout } from './migrate-layout.js'
 import { ensureClientAssetIndices } from '../gia/asset-indices.js'
 import { getPlatformTransform } from './transforms.js'
 import { projectCanvas, customCanvas } from './canvas.js'
-import { KEY_HINT_DEVICES, normalizeKeyHintCode } from '../key-hints.js'
+import { KEY_HINT_DEVICES, keyHintWireCode, normalizeKeyHintCode } from '../key-hints.js'
 
 function parentBoxOf(project, nodeId, boxes, canvasId = project.canvasId) {
   const parent = findParent(project.root, nodeId)
@@ -50,6 +50,7 @@ export function createProject(seed, { warnings = [] } = {}) {
     : 'server-control-template'
   const base = assetType === 'client-control-template' ? createDefaultClientTemplateProject() : createDefaultProject()
   const root = sanitizeNode(seed.root || base.root)
+  walk(root, restoreStoredAnimationLayer)
   const nodeIds = new Set()
   walk(root, node => nodeIds.add(String(node.id)))
   const editorLocks = {}
@@ -454,8 +455,10 @@ function applyPatchMutating(project, op) {
       if (!rawKey || rawKey.includes('.')) throw new Error('invalid raw GIA field path')
       const definition = rawFieldDefinition(node.kind, rawKey)
       if (!definition) throw new Error(`unknown raw GIA field for ${node.kind}: ${rawKey}`)
+      const rawValue = sanitizeRawFieldValue(definition, value)
+      if (node.kind === 'keyhint' && rawKey === 'keyHintField502') normalizeKeyHintCode(rawValue, 'controller')
       node.giaRaw ||= {}
-      node.giaRaw[rawKey] = sanitizeRawFieldValue(definition, value)
+      node.giaRaw[rawKey] = rawValue
       if (rawKey === 'footerField505' && [0, 1].includes(node.giaRaw[rawKey])) node.canControllerFocus = node.giaRaw[rawKey] === 1
       if (node.kind === 'cursor' && rawKey === 'cursorField501' && [0, 1].includes(node.giaRaw[rawKey])) node.raycastTarget = node.giaRaw[rawKey] === 1
       if ((node.kind === 'textbox' || node.kind === 'textwindow') && rawKey === 'textAlign') {
@@ -477,8 +480,9 @@ function applyPatchMutating(project, op) {
         if (semantic && semantic[1][node.giaRaw[rawKey]] !== undefined) node[semantic[0]] = semantic[1][node.giaRaw[rawKey]]
         if (rawKey === 'imageField505' && [0, 1].includes(node.giaRaw[rawKey])) node.fillClockwise = node.giaRaw[rawKey] === 1
       }
-      if (node.kind === 'keyhint' && rawKey === 'keyHintField502') node.keyboardKeyCode = node.giaRaw[rawKey]
-      if (node.kind === 'keyhint' && rawKey === 'keyHintField501') node.controllerKeyCode = node.giaRaw[rawKey]
+      if (node.kind === 'keyhint' && rawKey === 'keyHintField501') node.keyboardKeyCode = node.giaRaw[rawKey]
+      if (node.kind === 'keyhint' && rawKey === 'keyHintField502') node.controllerKeyCode = node.giaRaw[rawKey]
+      if (node.kind === 'animation' && rawKey === 'effectSlot') node.animationId = node.giaRaw[rawKey]
       return project
     }
     if (key === 'syncAllDevices') {
@@ -559,9 +563,8 @@ function applyPatchMutating(project, op) {
       if (node.kind === 'image' && key === 'imageType') node.giaRaw.imageSlotType = value === 'Stretch' ? 1 : 0
       if (node.kind === 'reference' && key === 'referencedPrefabId') node.giaRaw.templateRefSlot = value
       if (node.kind === 'grid' && key === 'previewCount') node.giaRaw.gridField511 = Math.trunc(value)
-      if (node.kind === 'keyhint' && (key === 'keyboardKeyCode' || key === 'controllerKeyCode') && typeof value === 'number') {
-        node.giaRaw[key === 'keyboardKeyCode' ? 'keyHintField502' : 'keyHintField501'] = value
-      }
+      if (node.kind === 'keyhint' && key === 'controllerKeyCode') node.giaRaw.keyHintField502 = keyHintWireCode(value, 'controller', node.name)
+      if (node.kind === 'keyhint' && key === 'keyboardKeyCode' && typeof value === 'number') node.giaRaw.keyHintField501 = value
       if ((node.kind === 'animation' || node.kind === 'fullscreen') && key === 'animationId') {
         node.giaRaw[node.kind === 'animation' ? 'effectSlot' : 'fullscreenEffectSlot'] = value
       }

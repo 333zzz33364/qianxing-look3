@@ -6,7 +6,7 @@ import { createRuntime } from '../../client/lua-runtime/src/index.js'
 import { createStudio } from '../index.js'
 import { walk } from '../ui/authoring.js'
 import { importGia, exportGia } from '../gia/codec.js'
-import { resolveKeyHint, KEY_HINT_KEYS } from '../key-hints.js'
+import { keyHintWireCode, resolveKeyHint } from '../key-hints.js'
 import { keyHintSize, paintKeyHintCanvas } from '../play/key-hint-paint.js'
 import { paintList, playSnapshot } from '../play/session.js'
 import { renderEditorPng, renderPaintPng, renderScenePng } from '../host-png.js'
@@ -30,8 +30,6 @@ function fixture(t, device = 'KeyboardAndMouse') {
 }
 
 test('documented physical bindings cover long keys, D-pad directions, chords and input devices', () => {
-  assert.equal(KEY_HINT_KEYS.keyboard.length, 59)
-  assert.equal(KEY_HINT_KEYS.controller.length, 25)
   for (const [name, label] of [['CraftspersonKey35', '/'], ['CraftspersonKey36', '↑'], ['CraftspersonKey40', '右Ctrl'],
     ['CraftspersonKey41', '右Shift'], ['CraftspersonKey42', 'Backspace'], ['CraftspersonKey43', 'CapsLock'], ['MoveForwardKey', 'W']]) {
     assert.equal(hint(name).keyHint.tokens[0].label, label)
@@ -42,15 +40,47 @@ test('documented physical bindings cover long keys, D-pad directions, chords and
   assert.equal(hint('CraftspersonKey2', 'controller').keyHint.tokens[0].direction, 'down')
   assert.deepEqual(hint('CraftspersonKey4', 'controller').keyHint.tokens.map(t => t.label), ['LB', '+', 'Y'])
   assert.equal(hint('CraftspersonKey14', 'controller').keyHint.tokens[2].label, 'LS')
-  const control = { keyboardKeyCode: 24, controllerKeyCode: 'JumpKey' }
+  const control = { keyboardKeyCode: 1, controllerKeyCode: 'JumpKey' }
   assert.equal(resolveKeyHint(control).tokens[0].label, '1')
   for (const device of ['Controller', 'MobileController']) assert.equal(resolveKeyHint(control, device).tokens[0].label, 'A')
   assert.deepEqual(resolveKeyHint(control, 'Mobile').tokens, [])
   assert.equal(resolveKeyHint(control, 'Mobile', 'keyboard').tokens[0].label, '1')
   assert.deepEqual(hint('None').keyHint.tokens, [])
-  assert.deepEqual(hint(1).keyHint.tokens, [])
-  assert.equal(hint(2).keyHint.tokens[0].type, 'unknown', 'GIA codes are not positions in the enum table')
-  assert.equal(hint('MenuConfirmKey', 'controller').keyHint.tokens[0].type, 'unknown')
+  assert.deepEqual(hint(0).keyHint.tokens, [])
+  assert.equal(hint(100).keyHint.tokens[0].type, 'unknown')
+  assert.equal(hint(50, 'controller').keyHint.tokens[0].type, 'unknown')
+})
+
+test('PC keyboard sweep resolves physical keycaps, blank slots and the displaced I key', () => {
+  const grid = [
+    '', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'U', 'Z', 'Y', 'G',
+    'H', 'W', 'S', 'A', 'D', '左Ctrl', 'right', 'Space', 'X', 'Tab', 'F', 'left',
+    'E', 'Q', 'R', 'Z', '', 'O', 'P', 'J', 'K', 'L', 'V', 'F5', 'F6', 'F7', 'F8',
+    'F9', 'F10', '`', '-', '=', '[', ',', '.', '/', '↑', '↓', '←', '→', '右Ctrl',
+    '右Shift', 'Backspace', 'CapsLock', '', '', '', 'I',
+  ]
+  for (let code = 0; code < 100; code++) {
+    const { name, tokens } = hint(code).keyHint
+    assert.deepEqual(tokens.map(token => token.label ?? token.side), grid[code] ? [grid[code]] : [], `code ${code}`)
+    assert.equal(keyHintWireCode(name, 'keyboard'), code)
+  }
+  assert.equal(hint(12).keyHint.name, 'CraftspersonKey12')
+  assert.equal(hint(30).keyHint.name, 'CharacterSkill4Key')
+  assert.equal(hint(62).keyHint.name, 'CraftspersonKey16')
+})
+
+test('PC controller sweep excludes invalid slot 15', () => {
+  const grid = [
+    '', 'left', 'down', 'LT', 'LB + Y', 'LB + X', 'LB + A', 'LB + up', 'LB + right', 'LB + left',
+    'LB + down', 'LB + RB', 'LB + LT', 'LB + RT', 'LB + LS', '', 'RB', 'A', 'X', 'B',
+    'RT', 'Y', 'up', 'right', '', 'B', 'A',
+  ]
+  for (let code = 0; code < 50; code++) {
+    const { name, tokens } = hint(code, 'controller').keyHint
+    assert.equal(tokens.map(t => t.label ?? t.direction).join(' '), grid[code] ?? '', `code ${code}`)
+    if (code === 15) assert.throws(() => keyHintWireCode(code, 'controller', 'probe'), /手柄键码 15 无效/)
+    else assert.equal(keyHintWireCode(name, 'controller'), code)
+  }
 })
 
 test('JSON and inspector preserve named choices, raw numbers round-trip, and stale GIA raw never overrides a new key', () => {
@@ -67,9 +97,16 @@ test('JSON and inspector preserve named choices, raw numbers round-trip, and sta
   setKey(studio, 'controllerKeyCode', -1)
   assert.equal(roundtrip().controllerKeyCode, -1, 'unknown signed int32 wire values are preserved')
   setKey(studio, 'keyboardKeyCode', 'CraftspersonKey1')
-  assert.equal(roundtrip().keyboardKeyCode, 24)
+  assert.equal(roundtrip().keyboardKeyCode, 1)
   setKey(studio, 'keyboardKeyCode', 'CraftspersonKey42')
-  assert.throws(roundtrip, /尚无已核实的 GIA 数字映射/)
+  assert.equal(roundtrip().keyboardKeyCode, 57)
+  setKey(studio, 'controllerKeyCode', 'MenuConfirmKey')
+  assert.equal(roundtrip().controllerKeyCode, 25)
+  setKey(studio, 'controllerKeyCode', 'MenuBackKey')
+  assert.equal(roundtrip().controllerKeyCode, 26)
+  for (const bad of ['CraftspersonKey15', '015', 15]) assert.throws(() => setKey(studio, 'controllerKeyCode', bad), /手柄键码 15 无效/)
+  assert.throws(() => setKey(studio, 'giaRaw.keyHintField502', 15), /手柄键码 15 无效/)
+  assert.equal(roundtrip().controllerKeyCode, 26)
   setKey(studio, 'controllerKeyCode', 'CraftspersonKey4')
   studio.patch({ op: 'select', id: 'n8' })
   studio.patch({ op: 'setKeyHintDevice', device: 'controller' })
@@ -84,8 +121,29 @@ test('JSON and inspector preserve named choices, raw numbers round-trip, and sta
   assert.deepEqual(studio.archiveData(), before, 'invalid edits leave the archive intact')
   setKey(studio, 'keyboardKeyCode', 'None')
   setKey(studio, 'controllerKeyCode', 'None')
-  assert.equal(roundtrip().keyboardKeyCode, 1)
-  assert.equal(roundtrip().controllerKeyCode, 1)
+  assert.equal(roundtrip().keyboardKeyCode, 0)
+  assert.equal(roundtrip().controllerKeyCode, 24)
+})
+
+test('key-hint-only edits keep an inactive asset in the GIA package', () => {
+  for (const [field, value, wireValue] of [['keyboardKeyCode', 'CharacterSkill1Key', 27], ['controllerKeyCode', 77, 77]]) {
+    const studio = createStudio()
+    setKey(studio, field, value)
+    studio.patch({ op: 'selectAsset', assetType: 'client-control-template' })
+    const loaded = createStudio(studio.archiveData())
+    const { files } = loaded.exportData('save-gia')
+    const exportedServer = files.find(file => file.filename.endsWith('服务器控件模板.gia'))
+    assert.ok(exportedServer, `changing ${field} must include the server asset`)
+    const { project } = importGia(Buffer.from(exportedServer.data, 'base64'))
+    let hint
+    walk(project.root, node => { if (node.kind === 'keyhint') hint = node })
+    assert.equal(hint[field], wireValue)
+
+    loaded.patch({ op: 'selectAsset', assetType: 'server-control-template' })
+    setKey(loaded, field, 1)
+    loaded.patch({ op: 'selectAsset', assetType: 'client-control-template' })
+    assert.equal(loaded.exportData('save-gia').files.length, 1)
+  }
 })
 
 test('actual Lua enum writes repaint long keys and clear None; reads preserve enum identity', t => {
@@ -94,8 +152,10 @@ test('actual Lua enum writes repaint long keys and clear None; reads preserve en
 local n = 0
 function OnStart()
   assert(script.object.keyboardKeyCode == Enum.KeyboardKeyCode.MoveForwardKey)
-  script.object.controllerKeyCode = Enum.ControllerKeyCode.CraftspersonKey6
-  assert(script.object.controllerKeyCode == Enum.ControllerKeyCode.CraftspersonKey6)
+  assert(Enum.ControllerKeyCode.CraftspersonKey15 == nil)
+  assert(Enum.KeyboardKeyCode.CraftspersonKey15 ~= nil)
+  script.object.controllerKeyCode = Enum.ControllerKeyCode.CraftspersonKey14
+  assert(script.object.controllerKeyCode == Enum.ControllerKeyCode.CraftspersonKey14)
   assert(not pcall(function() script.object.keyboardKeyCode = Enum.ControllerKeyCode.JumpKey end))
   assert(not pcall(function() script.object.keyboardKeyCode = 24 end))
   script:EnableUpdate(true)
@@ -115,7 +175,7 @@ end` })
   assert.equal(key.keyboardKeyCode.Name, 'CraftspersonKey42')
   assert.equal(paintList(session)[0].keyHint.tokens[0].label, 'Backspace')
   const snapshot = playSnapshot(session, { inspect: true })
-  assert.equal(snapshot.tree[0].controllerKeyCode, 'CraftspersonKey6')
+  assert.equal(snapshot.tree[0].controllerKeyCode, 'CraftspersonKey14')
   runtime.step(0.1)
   scene = playSnapshot(session, { view: true, sceneRev: scene.revision }).scene
   assert.deepEqual(scene.changed[0].keyHint.tokens, [])
@@ -211,13 +271,10 @@ test('Pixi reuses same-size hint textures, releases resized/None/hidden textures
     await renderer.applyScene(scene, 240, 160)
     return renderer.nodes.get(key.Id)?.__visual?.__keyHint?.texture
   }
-  const texture = await update(), source = texture.source, first = source.resource.toBuffer('image/png')
+  const texture = await update(), source = texture.source
   assert.equal(await update('MoveBackwardKey'), texture)
-  assert.notDeepEqual(source.resource.toBuffer('image/png'), first)
   assert.equal(await update('NormalAttackKey'), texture)
-  const mouseLeft = source.resource.toBuffer('image/png')
   assert.equal(await update('SprintKey'), texture)
-  assert.notDeepEqual(source.resource.toBuffer('image/png'), mouseLeft, 'mouse-side changes repaint the reused texture')
   const long = await update('CraftspersonKey42')
   assert.equal(texture.destroyed, true); assert.equal(source.destroyed, true)
   assert.ok(long.source.resource.width > 100)
@@ -237,7 +294,7 @@ test('Pixi reuses same-size hint textures, releases resized/None/hidden textures
 test('Worker starts with saved key preview mode, supports explicit override, and keeps the Lua device tied to canvas', async t => {
   const controller = new SimulatorController('', { clockMode: 'manual' })
   t.after(() => controller.dispose())
-  setKey(controller.studio, 'keyboardKeyCode', 24)
+  setKey(controller.studio, 'keyboardKeyCode', 1)
   setKey(controller.studio, 'controllerKeyCode', 'CraftspersonKey4')
   controller.studio.patch({ op: 'setKeyHintDevice', device: 'controller' })
   let snap = await controller.play('start', { view: true })

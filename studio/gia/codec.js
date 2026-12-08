@@ -40,7 +40,7 @@ message UiControlGroup {
         string empty72 = 72; string empty73 = 73; string empty74 = 74; string empty75 = 75;
         bytes empty76 = 76; string empty77 = 77; string empty78 = 78; string empty79 = 79;
         string empty80 = 80; string empty81 = 81; string empty82 = 82; string empty83 = 83;
-        string empty84 = 84; string empty85 = 85; string empty86 = 86;
+        string empty84 = 84; bytes empty85 = 85; string empty86 = 86;
       }
       int32 field501 = 501; int32 field502 = 502; Details details = 503;
     }
@@ -50,7 +50,7 @@ message UiControlGroup {
         GenericSlot genericSlot = 74; TextConfig textConfig = 75; CursorConfig cursorConfig = 76;
         bytes templateRefSlot = 77; FooterSlot footerSlot = 78; ContainerNodeConfig containerNodeSlot = 79;
         GridViewConfig gridView = 80; ButtonPresetConfig buttonPreset = 81; KeyHintConfig keyHint = 83;
-        ImageSlotConfig imageSlot = 84; ImageConfig image = 85; string effectSlot = 86;
+        ImageSlotConfig imageSlot = 84; ImageConfig image = 85; bytes effectSlot = 86;
         string fullscreenEffectSlot = 87;
       }
       int32 field501 = 501; int32 field502 = 502; int32 field503 = 503; NodeRef nodeRef = 504;
@@ -92,6 +92,7 @@ message TextConfig {
   message ViewFlags { int32 field502 = 502; int32 field503 = 503; }
 }
 message CursorConfig { int32 field501 = 501; }
+message UIEffectConfig { optional uint32 animationId = 501; optional bool playSoundEffect = 502; optional uint32 layer = 503; }
 message GridViewConfig {
   int32 field501 = 501; GridVector cellSize = 502; GridVector gap = 503; GridVector padding1 = 504;
   GridVector padding2 = 505; int32 field507 = 507; int32 field508 = 508; int32 field509 = 509;
@@ -103,11 +104,11 @@ message ButtonPresetConfig {
   int32 disabledChild = 504; int32 interactable = 505; int32 clickAudioId = 506;
   int32 raycastTarget = 507;
 }
-message KeyHintConfig { int32 field501 = 501; int32 field502 = 502; }
+message KeyHintConfig { optional int32 field501 = 501; optional int32 field502 = 502; }
 message ImageSlotConfig { uint32 field502 = 502; uint32 assetId = 503; int32 imageType = 504; }
 message ImageConfig {
-  int32 enableMask = 501; int32 field502 = 502; int32 field503 = 503; int32 field506 = 506; int32 field504 = 504; int32 field505 = 505;
-  int32 field507 = 507; int32 field508 = 508; int32 enableSoftEdge = 509; int32 softEdgePixel = 510;
+  int32 enableMask = 501; int32 field502 = 502; int32 field503 = 503; int32 field504 = 504; int32 field505 = 505;
+  int32 field506 = 506; int32 field507 = 507; int32 field508 = 508; int32 enableSoftEdge = 509; int32 softEdgePixel = 510;
   SliceVector border = 511; float field512 = 512; float field513 = 513; int32 enableFill = 514;
   int32 fillType = 515; int32 reverseMask = 516;
   message SliceVector { float field501 = 501; float field502 = 502; }
@@ -117,6 +118,7 @@ message FooterSlot { int32 field505 = 505; }
 
 const { root: protobufRoot } = protobuf.parse(GIA_PROTO, { keepCase: false })
 const RootType = protobufRoot.lookupType('Root')
+const UIEffectConfig = protobufRoot.lookupType('UIEffectConfig')
 const HEADER_BYTES = 20
 const TAIL_BYTES = 4
 const HEAD_TAG = 0x0326
@@ -453,12 +455,14 @@ function typeData(node, guid, guidById, warnings) {
   }
   if (node.kind === 'keyhint') {
     return [generic, ref(72, 95, 'empty82', 'keyHint', {
-      field501: keyHintWireCode(node.controllerKeyCode ?? raw.keyHintField501, 'controller', node.name),
-      field502: keyHintWireCode(node.keyboardKeyCode ?? raw.keyHintField502, 'keyboard', node.name),
+      field501: keyHintWireCode(node.keyboardKeyCode ?? raw.keyHintField501, 'keyboard', node.name),
+      field502: keyHintWireCode(node.controllerKeyCode ?? raw.keyHintField502, 'controller', node.name),
     }), footer]
   }
   if (node.kind === 'animation') {
-    return [generic, ref(75, 98, 'empty85', 'effectSlot', raw.effectSlot ?? ''), footer]
+    const slot = ref(75, 98, 'empty85', 'effectSlot', encodeAnimationConfig(node))
+    slot.empty85 = Buffer.from(raw.effectOuterBase64 || '', 'base64')
+    return [generic, slot, footer]
   }
   if (node.kind === 'fullscreen') {
     return [generic, ref(76, 99, 'empty86', 'fullscreenEffectSlot', raw.fullscreenEffectSlot ?? ''), footer]
@@ -892,6 +896,66 @@ function dataDetails(unit, key) {
   return unit.ui?.content?.data?.find((entry) => entry.details?.[key])?.details?.[key] || null
 }
 
+function decodeEffectConfig(bytes) {
+  const reader = protobuf.Reader.create(bytes)
+  reader.discardUnknown = false // Retain unmodelled settings, including when editing the ID.
+  return UIEffectConfig.decode(reader)
+}
+
+function animationLayer(value) {
+  if (!value) return 'AboveAllControls'
+  return value === 1 ? 'BelowAllControls' : null
+}
+
+export function restoreStoredAnimationLayer(node) {
+  if (node.kind === 'animation' && node.layer == null && node.giaRaw?.effectConfigBase64) {
+    const config = decodeEffectConfig(Buffer.from(node.giaRaw.effectConfigBase64, 'base64'))
+    node.layer = animationLayer(config.layer)
+  }
+}
+
+function readAnimationFields(unit) {
+  const slot = unit.ui.content.data.find(row => Object.hasOwn(row.details || {}, 'effectSlot'))
+  const bytes = Buffer.from(slot.details.effectSlot)
+  const raw = {}
+  if (slot.empty85?.length) raw.effectOuterBase64 = Buffer.from(slot.empty85).toString('base64')
+  if (!bytes.length) return { animationId: '', raw }
+  const text = bytes.toString('utf8')
+  // Earlier simulator builds stored the decimal ID as plain text in this slot.
+  if (/^\d+$/.test(text)) return { animationId: text, raw }
+  let config
+  try { config = decodeEffectConfig(bytes) }
+  catch (error) {
+    // An old free-text ID can still be opened and corrected in the inspector.
+    if (Buffer.from(text).equals(bytes) && !/[\u0000-\u001f\u007f-\u009f]/u.test(text)) return { animationId: text, raw }
+    throw new Error(`${unit.name}: 无法解析界面动效配置`, { cause: error })
+  }
+  raw.effectConfigBase64 = bytes.toString('base64')
+  return { animationId: String(config.animationId ?? ''), playSoundEffect: config.playSoundEffect ?? false, layer: animationLayer(config.layer), raw }
+}
+
+function encodeAnimationConfig(node) {
+  const raw = node.giaRaw || {}
+  const text = String(node.animationId ?? raw.effectSlot ?? '').trim()
+  const id = text === '' ? null : Number(text)
+  if (id !== null && (!/^\d+$/.test(text) || !Number.isSafeInteger(id) || id > 0xffffffff)) {
+    throw new Error(`${node.name}: 界面动效索引必须是 0–4294967295 的整数，收到 ${text}`)
+  }
+  const original = Buffer.from(raw.effectConfigBase64 || '', 'base64')
+  const config = decodeEffectConfig(original)
+  // Native 7.2.0 omits muted and above-all. Older JSON may only have the layer in the saved wire bytes.
+  const sound = (node.playSoundEffect ?? (id !== null)) ? true : null
+  const layer = node.layer === 'BelowAllControls' ? 1 : node.layer === 'AboveAllControls' ? null : config.layer || null
+  if (id === (config.animationId ?? null) && sound === (config.playSoundEffect ?? null) && layer === (config.layer ?? null)) return original
+  if (id === null) delete config.animationId
+  else config.animationId = id
+  if (sound === null) delete config.playSoundEffect
+  else config.playSoundEffect = sound
+  if (layer === null) delete config.layer
+  else config.layer = layer
+  return UIEffectConfig.encode(config).finish()
+}
+
 function templateReferenceFields(unit) {
   const entry = unit.ui?.content?.data?.find(row => (row.field501 === 66 && row.field502 === 89)
     || Object.hasOwn(row.details || {}, 'templateRefSlot'))
@@ -978,7 +1042,7 @@ function materializeControlForest(units, { reverseSiblings = false, idOffset = 0
     const keyHint = dataDetails(unit, 'keyHint')
     const containerNodeSlot = dataDetails(unit, 'containerNodeSlot')
     const reference = kind === 'reference' ? templateReferenceFields(unit) : null
-    const effectSlot = dataDetails(unit, 'effectSlot')
+    const effect = kind === 'animation' ? readAnimationFields(unit) : null
     const fullscreenEffectSlot = dataDetails(unit, 'fullscreenEffectSlot')
     const node = createNode(kind, {
       id: idByGuid.get(unit.id?.id),
@@ -1032,7 +1096,7 @@ function materializeControlForest(units, { reverseSiblings = false, idOffset = 0
           imageField507: image?.field507 ?? 0,
           imageFillType: image?.fillType ?? 1,
         } : {}),
-        ...(kind === 'animation' ? { effectSlot: effectSlot ?? '' } : {}),
+        ...(effect ? { ...effect.raw, effectSlot: effect.animationId } : {}),
         ...(kind === 'fullscreen' ? { fullscreenEffectSlot: fullscreenEffectSlot ?? '' } : {}),
       },
       ...(kind === 'container' ? {
@@ -1087,12 +1151,12 @@ function materializeControlForest(units, { reverseSiblings = false, idOffset = 0
       } : {}),
       ...(reference ? { referencedPrefabId: reference.referencedPrefabId } : {}),
       ...(kind === 'keyhint' ? {
-        keyboardKeyCode: keyHint?.field502 ?? null,
-        controllerKeyCode: keyHint?.field501 ?? null,
+        keyboardKeyCode: keyHint?.field501 ?? null,
+        controllerKeyCode: keyHint?.field502 ?? null,
       } : {}),
-      ...(kind === 'animation' ? { animationId: effectSlot ?? '' } : {}),
+      ...(effect ? { animationId: effect.animationId, playSoundEffect: effect.playSoundEffect, layer: effect.layer } : {}),
       ...(kind === 'fullscreen' ? { animationId: fullscreenEffectSlot ?? '' } : {}),
-    })
+    }, { preserveInvalidKeyHint: true })
     nodes.set(unit.id?.id, node)
     if (reference?.raw.templateRefSlotBase64 || reference?.raw.templateRefOuterBase64) {
       warnings.push(`${node.name}: 模板引用配置含尚未解析的原始字节字段，已原样保留；引用目标未推断，预览不会自动展开。`)
